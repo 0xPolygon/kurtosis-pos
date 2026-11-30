@@ -159,6 +159,11 @@ POLYGON_POS_PACKAGE_ARGS = {
         "austin_fork_block": constants.EL_HARD_FORK_BLOCKS.get("austin"),
         "hampi_fork_block": constants.EL_HARD_FORK_BLOCKS.get("hampi"),
         "uburu_fork_block": constants.EL_HARD_FORK_BLOCKS.get("uburu"),
+        # Polygon-native staking (prototype). The fork is off unless a block is set, and
+        # it needs a bor image that knows the fork.
+        "native_staking_fork_block": None,
+        "native_staking_contract": constants.NATIVE_STAKING_CONTRACT_ADDRESS,
+        "native_staking_distributor_contract": constants.NATIVE_STAKING_DISTRIBUTOR_CONTRACT_ADDRESS,
     },
     "additional_services": [],
 }

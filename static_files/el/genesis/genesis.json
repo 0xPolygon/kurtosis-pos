@@ -37,6 +37,11 @@
       "austinBlock": {{.austin_fork_block}},
       "hampiBlock": {{.hampi_fork_block}},
       "uburuBlock": {{.uburu_fork_block}},
+      {{- if .native_staking_enabled}}
+      "nativeStakingBlock": {{.native_staking_fork_block}},
+      "stakingContract": "{{.native_staking_contract}}",
+      "distributorContract": "{{.native_staking_distributor_contract}}",
+      {{- end}}
       "stateSyncConfirmationDelay": {
         "0": 32
       },

@@ -62,6 +62,19 @@ def generate(
                     "austin_fork_block": network_params.get("austin_fork_block"),
                     "hampi_fork_block": network_params.get("hampi_fork_block"),
                     "uburu_fork_block": network_params.get("uburu_fork_block"),
+                    "native_staking_enabled": network_params.get(
+                        "native_staking_fork_block"
+                    )
+                    != None,
+                    "native_staking_fork_block": network_params.get(
+                        "native_staking_fork_block"
+                    ),
+                    "native_staking_contract": network_params.get(
+                        "native_staking_contract"
+                    ),
+                    "native_staking_distributor_contract": network_params.get(
+                        "native_staking_distributor_contract"
+                    ),
                 },
             )
         },

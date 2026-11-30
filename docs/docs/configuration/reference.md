@@ -206,6 +206,9 @@ You can check the admin private key and mnemonic default values at `src/config/i
 | austin_fork_block                     | int    | 128                | Block number for Austin hard fork activation (bor >= 2.10.0)                                                 |
 | hampi_fork_block                      | int    | 128                | Block number for Hampi hard fork activation (bor >= 2.10.1)                                                  |
 | uburu_fork_block                      | int    | 128                | Block number for Uburu hard fork activation (bor >= 2.11.0)                                                  |
+| native_staking_fork_block             | int    | unset              | Block number for the Polygon-native staking fork (prototype). Unset leaves the fork out of the genesis       |
+| native_staking_contract               | string | prototype address  | Staking contract bor calls from the fork on                                                                  |
+| native_staking_distributor_contract   | string | prototype address  | Distributor contract that receives priority fees from the fork on                                            |
 
 #### `el_setup_transactions`
 
