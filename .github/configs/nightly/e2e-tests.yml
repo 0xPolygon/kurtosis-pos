@@ -1,6 +1,16 @@
 polygon_pos_package:
   participants:
+    # main.star hands the L2 deploys the first RPC node, and falls back to the
+    # first participant when the devnet has none. Forge reads state at a pinned
+    # block, and a trimming validator keeps only the latest trie, so it answers
+    # -32000 "historical state ... is not available" and the deploy step dies.
+    # Keep the first validator archive, as the default single-node config does.
+    - kind: validator
+      el_bor_archive_mode: true
+      el_type: bor
+      cl_type: heimdall-v2
+      count: 1
     - kind: validator
       el_type: bor
       cl_type: heimdall-v2
-      count: 2
+      count: 1
