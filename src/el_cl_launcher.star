@@ -4,6 +4,9 @@ heimdall_v2_genesis = import_module("./cl/heimdall_v2/genesis.star")
 constants = import_module("./config/constants.star")
 el_launcher = import_module("./el/launcher.star")
 el_shared = import_module("./el/shared.star")
+native_staking_heimdall_stand_in = import_module(
+    "./native_staking/heimdall_stand_in.star"
+)
 participant_module = import_module("./participant.star")
 prefunded_accounts = import_module("./prefunded_accounts/accounts.star")
 wait = import_module("./wait/wait.star")
@@ -113,6 +116,8 @@ def launch(
     # Pass 2: launch all ELs, each with the full set of CL endpoints
     # available for failover plumbing.
     all_cl_api_urls = [s.cl_context.api_url for s in slots]
+    if network_params.get("native_staking_heimdall_stand_in"):
+        all_cl_api_urls = native_staking_heimdall_stand_in.launch(plan, all_cl_api_urls)
     all_cl_ws_rpc_urls = [s.cl_context.ws_rpc_url for s in slots]
 
     all_participants = []
@@ -127,7 +132,7 @@ def launch(
         # Own endpoint first, then every other CL as fallback. Order
         # matters: bor probes the primary, then fails over to the next
         # entry on error. See bor's eth/ethconfig/config.go.
-        cl_api_urls = [slot.cl_context.api_url] + [
+        cl_api_urls = [all_cl_api_urls[slot_index]] + [
             u for i, u in enumerate(all_cl_api_urls) if i != slot_index
         ]
         cl_ws_rpc_urls = [slot.cl_context.ws_rpc_url] + [

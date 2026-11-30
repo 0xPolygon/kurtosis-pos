@@ -63,6 +63,7 @@ IMAGES = {
     "toolbox_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/toolbox:0.0.14",
     # additional services
     "nginx_image": "nginx:1.31.8-alpine",
+    "native_staking_stand_in_image": "python:3.13-alpine",
     "status_checker_image": "ghcr.io/0xpolygon/status-checker:v0.2.10",
     # observability
     "prometheus_image": "prom/prometheus:v3.16.0",

@@ -164,6 +164,9 @@ POLYGON_POS_PACKAGE_ARGS = {
         "native_staking_fork_block": None,
         "native_staking_contract": constants.NATIVE_STAKING_CONTRACT_ADDRESS,
         "native_staking_distributor_contract": constants.NATIVE_STAKING_DISTRIBUTOR_CONTRACT_ADDRESS,
+        # Answer the two record queries bor makes after the fork from a stand-in, for
+        # heimdall images that don't serve them yet.
+        "native_staking_heimdall_stand_in": False,
     },
     "additional_services": [],
 }

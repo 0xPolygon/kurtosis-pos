@@ -209,6 +209,7 @@ You can check the admin private key and mnemonic default values at `src/config/i
 | native_staking_fork_block             | int    | unset              | Block number for the Polygon-native staking fork (prototype). Unset leaves the fork out of the genesis       |
 | native_staking_contract               | string | prototype address  | Staking contract bor calls from the fork on                                                                  |
 | native_staking_distributor_contract   | string | prototype address  | Distributor contract that receives priority fees from the fork on                                            |
+| native_staking_heimdall_stand_in      | bool   | false              | Answer bor's two native staking record queries from a stand-in, for heimdall images that don't serve them    |
 
 #### `el_setup_transactions`
 
