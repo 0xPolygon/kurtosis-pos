@@ -1,6 +1,11 @@
 polygon_pos_package:
   participants:
     - kind: validator
+      # Run the e2e validators with full state retention, like the default
+      # single-node config and the additional-services one: the L2 contract
+      # deployers (childContractDeployment) read state, and a trimming
+      # validator answers -32000 "historical state ... is not available".
+      el_bor_archive_mode: true
       el_type: bor
       cl_type: heimdall-v2
       count: 2
