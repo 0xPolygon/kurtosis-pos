@@ -52,9 +52,9 @@ External Kurtosis packages the package depends on. Versions are pinned in the [`
 
 ### Core
 
-| Package                                                                                    | Pinned version                                                                                                | Latest stable version                                                                                                | Status                            |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| [github.com/ethpandaops/ethereum-package](https://github.com/ethpandaops/ethereum-package) | [a438d292270f](https://github.com/ethpandaops/ethereum-package/tree/a438d292270f4086ae9720adf2d287a1e58caa6a) | [HEAD (ce0b87030c81)](https://github.com/ethpandaops/ethereum-package/tree/ce0b87030c810fbeecd44202dfee357f858d24ff) | 🚨 behind — 1 commits behind HEAD |
+| Package                                                                                    | Pinned version                                                                                                | Latest stable version                                                                                                | Status        |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------- |
+| [github.com/ethpandaops/ethereum-package](https://github.com/ethpandaops/ethereum-package) | [ce0b87030c81](https://github.com/ethpandaops/ethereum-package/tree/ce0b87030c810fbeecd44202dfee357f858d24ff) | [HEAD (ce0b87030c81)](https://github.com/ethpandaops/ethereum-package/tree/ce0b87030c810fbeecd44202dfee357f858d24ff) | ✅ up to date |
 
 ### Additional
 
