@@ -81,8 +81,8 @@ polygon_pos_package:
 | L1 chain ID       | `3151908`                                                            |
 | L2 EL chain ID    | `4927`                                                               |
 | L2 CL chain ID    | `heimdall-4927`                                                      |
-| Bor image         | `ghcr.io/0xpolygon/bor:v2.13.0-beta2`                                                |
-| Heimdall-v2 image | `ghcr.io/0xpolygon/heimdall-v2:v0.14.2`                                       |
+| Bor image         | `ghcr.io/0xpolygon/bor:v2.13.0-beta2`                                |
+| Heimdall-v2 image | `ghcr.io/0xpolygon/heimdall-v2:v0.14.2`                              |
 | Sprint duration   | 16 blocks                                                            |
 | Rio HF activation | block 0                                                              |
 | Admin address     | `0x74Ed6F462Ef4638dc10FFb05af285e8976Fb8DC9`                         |
