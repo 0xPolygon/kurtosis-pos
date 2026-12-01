@@ -61,6 +61,7 @@ def generate(
                     "austin_fork_block": network_params.get("austin_fork_block"),
                     "hampi_fork_block": network_params.get("hampi_fork_block"),
                     "uburu_fork_block": network_params.get("uburu_fork_block"),
+                    "salvador_fork_block": network_params.get("salvador_fork_block"),
                 },
             )
         },
