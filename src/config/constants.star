@@ -55,7 +55,7 @@ IMAGES = {
     "l1_anvil_image": "ghcr.io/foundry-rs/foundry:v1.10.1",
     # layer 2
     "l2_cl_heimdall_v2_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.2",
-    "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.11.2",
+    "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.13.0-beta2",
     "l2_cl_queue_image": "rabbitmq:4.4.1",
     # utilities
     "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.8",
@@ -146,4 +146,5 @@ EL_HARD_FORK_BLOCKS = {
     "austin": 0,
     "hampi": 0,
     "uburu": 0,
+    "salvador": 0,
 }

@@ -34,7 +34,7 @@ AMOY_BLOCK_URL = "https://amoy.polygonscan.com/block/{}"
 # Mainnet activation order, newest first. Bor blocks and Heimdall heights cannot be compared, so
 # the order of forks across the two layers is kept by hand; a fork missing here is listed first.
 POS_FORK_ORDER = [
-    "purley", "hampi", "uburu", "karwar", "lugano", "kyoto", "austin", "ithaca", "valencia", "zurich",
+    "salvador", "purley", "hampi", "uburu", "karwar", "lugano", "kyoto", "austin", "ithaca", "valencia", "zurich",
     "chicago", "phuket", "giugliano", "lisovoPro", "lisovo", "dandeli", "madhugiriPro",
     "madhugiri", "rio", "bhilai", "ahmedabad", "indore", "delhi", "jaipur",
 ]
@@ -57,6 +57,7 @@ FORUM_POSTS = {
     "valencia": "bor-v2-9-0-and-erigon-v3-7-2-releases/21987",
     "austin": "security-releases-review-bor-v2-10-0-austin-hf-and-heimdall-v0-11-0-kyoto-hf/22138",
     "uburu": "announcement-bor-v2-11-0/22516",
+    "salvador": "pip-proposal-recovery-of-funds-held-in-blocked-addresses-following-the-polymarket-and-binance-incidents/22497",
     "zurich": "heimdall-v0-9-0-mainnet/21950",
     "phuket": "heimdall-v2-v0-7-1-for-polygon-amoy-and-mainnet/21863",
     "ithaca": "heimdall-v0-10-0-ithaca-hf-mainnet/22038",
