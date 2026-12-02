@@ -69,7 +69,7 @@ IMAGES = {
     # observability
     "prometheus_image": "prom/prometheus:v3.16.0",
     "grafana_image": "grafana/grafana:13.3.2",
-    "panoptichain_image": "ghcr.io/0xpolygon/panoptichain:v8.3.0",
+    "panoptichain_image": "ghcr.io/0xpolygon/panoptichain:v8.3.1",
     "ethstats_server_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/ethstats-server:9da2124",
     # sequence store (preconfirmation experiment)
     # Internal package for preconfirmations

@@ -38,7 +38,7 @@ Everything else: utility images, observability, the status checker and the seque
 | ethstats-server | 9da2124                                                                       | 9da2124                                                                    | ✅ up to date |
 | grafana         | [13.3.2](https://github.com/grafana/grafana/releases/tag/v13.3.2)             | [13.3.2](https://github.com/grafana/grafana/releases/tag/v13.3.2)          | ✅ up to date |
 | nginx           | [1.31.10-alpine](https://github.com/nginx/nginx/releases/tag/release-1.31.10) | [1.31.10](https://github.com/nginx/nginx/releases/tag/release-1.31.10)     | ✅ up to date |
-| panoptichain    | [8.3.0](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.0)        | [8.3.0](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.0)     | ✅ up to date |
+| panoptichain    | [8.3.1](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.1)        | [8.3.1](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.1)     | ✅ up to date |
 | pos-gateway     | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)         | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)      | ✅ up to date |
 | prometheus      | [3.16.0](https://github.com/prometheus/prometheus/releases/tag/v3.16.0)       | [3.16.0](https://github.com/prometheus/prometheus/releases/tag/v3.16.0)    | ✅ up to date |
 | redpanda        | [26.2.2](https://github.com/redpanda-data/redpanda/releases/tag/v26.2.2)      | [26.2.2](https://github.com/redpanda-data/redpanda/releases/tag/v26.2.2)   | ✅ up to date |
