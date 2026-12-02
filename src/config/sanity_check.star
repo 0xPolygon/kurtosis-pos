@@ -74,6 +74,7 @@ POLYGON_POS_PARAMS = {
         "native_staking_contract",
         "native_staking_distributor_contract",
         "native_staking_heimdall_stand_in",
+        "native_staking_heimdall_fork_height",
     ],
     "additional_services": [
         getattr(constants.ADDITIONAL_SERVICES, field)

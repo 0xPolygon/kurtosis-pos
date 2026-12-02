@@ -169,6 +169,9 @@ POLYGON_POS_PACKAGE_ARGS = {
         # Answer the two record queries bor makes after the fork from a stand-in, for
         # heimdall images that don't serve them yet.
         "native_staking_heimdall_stand_in": False,
+        # Heimdall height of the fork, for heimdall images that have it. Unset leaves
+        # heimdall's fork off.
+        "native_staking_heimdall_fork_height": None,
     },
     "additional_services": [],
 }

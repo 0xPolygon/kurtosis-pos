@@ -161,6 +161,27 @@ def launch(
     if is_validator:
         files["/opt/data/keys"] = cl_keys_artifact
 
+    # Polygon-native staking (prototype): heimdall reads the fork height and the contract
+    # addresses from its environment. Ethereum's EventsHub proxy comes from the L1 addresses.
+    native_staking_fork_height = network_params.get(
+        "native_staking_heimdall_fork_height"
+    )
+    if native_staking_fork_height != None:
+        files["/opt/data/l1-addresses"] = "pos-bridge-l1-addresses"
+        heimdall_cmds = [
+            " && ".join(
+                [
+                    "export HEIMDALL_NATIVE_STAKING_HEIGHT={}".format(
+                        native_staking_fork_height
+                    ),
+                    "export HEIMDALL_POLYGON_STAKING_ADDRESS={}".format(
+                        network_params.get("native_staking_contract")
+                    ),
+                    "export HEIMDALL_EVENTS_HUB_ADDRESS=$(tr -d ' \\n' < /opt/data/l1-addresses/contractAddresses.json | sed -n 's/.*\"EventsHubProxy\":\"\\(0x[0-9a-fA-F]*\\)\".*/\\1/p')",
+                ]
+            )
+        ] + heimdall_cmds
+
     return plan.add_service(
         name="{}".format(cl_node_name),
         config=ServiceConfig(
