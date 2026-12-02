@@ -51,11 +51,11 @@ ADDITIONAL_SERVICES = struct(
 IMAGES = {
     # layer 1
     "l1_el_image": "ethereum/client-go:v1.17.10",
-    "l1_cl_image": "sigp/lighthouse:v8.3.3",
+    "l1_cl_image": "sigp/lighthouse:v8.4.0-rc.1",
     "l1_anvil_image": "ghcr.io/foundry-rs/foundry:v1.10.1",
     # layer 2
     "l2_cl_heimdall_v2_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.2",
-    "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.13.0-beta2",
+    "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.13.0-beta3",
     "l2_cl_queue_image": "rabbitmq:4.4.1",
     # utilities
     "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.8",
