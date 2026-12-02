@@ -28,7 +28,7 @@ Checked against:
 
 - [ethereum-package ce0b87030c81](https://github.com/ethpandaops/ethereum-package/blob/ce0b87030c810fbeecd44202dfee357f858d24ff/src/package_io/input_parser.star)
 - [geth v1.17.10](https://github.com/ethereum/go-ethereum/blob/v1.17.10/params/config.go)
-- [lighthouse v8.4.0-rc.1](https://github.com/sigp/lighthouse/blob/v8.4.0-rc.1/common/eth2_network_config/built_in_network_configs/mainnet/config.yaml)
+- [lighthouse v8.3.3](https://github.com/sigp/lighthouse/blob/v8.3.3/common/eth2_network_config/built_in_network_configs/mainnet/config.yaml)
 
 `L1_HARDFORK`, the fork anvil and forge simulate, is `amsterdam`: ✅ matches the latest enabled EL fork.
 
