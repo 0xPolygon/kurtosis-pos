@@ -101,6 +101,7 @@ POLYGON_POS_EL_BOR_PARTICIPANT = {
     "el_bor_stateless_parallel_import": False,
     "el_bor_archive_mode": False,
     "el_bor_use_sequence_store": False,
+    "el_bor_enable_import_src": False,
 }
 
 POLYGON_POS_PACKAGE_ARGS = {
@@ -159,6 +160,7 @@ POLYGON_POS_PACKAGE_ARGS = {
         "austin_fork_block": constants.EL_HARD_FORK_BLOCKS.get("austin"),
         "hampi_fork_block": constants.EL_HARD_FORK_BLOCKS.get("hampi"),
         "uburu_fork_block": constants.EL_HARD_FORK_BLOCKS.get("uburu"),
+        "salvador_fork_block": constants.EL_HARD_FORK_BLOCKS.get("salvador"),
         # Polygon-native staking (prototype). The fork is off unless a block is set, and
         # it needs a bor image that knows the fork.
         "native_staking_fork_block": None,
@@ -172,7 +174,7 @@ POLYGON_POS_PACKAGE_ARGS = {
 }
 
 SEQUENCE_STORE_ARGS = {
-    "image": constants.SEQSTORE_DEFAULT_IMAGE,
+    "image": constants.IMAGES.get("seqstore_image"),
     "redpanda_image": constants.IMAGES.get("seqstore_redpanda_image"),
     "redpanda_count": 1,
     "gateway_count": 1,
@@ -195,6 +197,10 @@ ETHSTATS_SERVER_ARGS = {
 
 NGINX_ARGS = {
     "image": constants.IMAGES.get("nginx_image"),
+}
+
+POS_GATEWAY_ARGS = {
+    "image": constants.IMAGES.get("pos_gateway_image"),
 }
 
 
@@ -316,6 +322,14 @@ def _parse_polygon_pos_args(plan, polygon_pos_args):
     )
     nginx_params = polygon_pos_args.get("nginx_params", {})
     result["nginx_params"] = _parse_nginx_params(is_nginx_deployed, nginx_params)
+
+    is_pos_gateway_deployed = (
+        constants.ADDITIONAL_SERVICES.pos_gateway in result["additional_services"]
+    )
+    pos_gateway_params = polygon_pos_args.get("pos_gateway_params", {})
+    result["pos_gateway_params"] = _parse_pos_gateway_params(
+        is_pos_gateway_deployed, pos_gateway_params
+    )
 
     # The sequence store is deployed iff any participant opts into it.
     is_sequence_store_deployed = any(
@@ -527,6 +541,18 @@ def _parse_nginx_params(is_nginx_deployed, nginx_params):
 
     # Sort the dict and return the result.
     return _sort_dict_by_values(nginx_params)
+
+
+def _parse_pos_gateway_params(is_pos_gateway_deployed, pos_gateway_params):
+    if not is_pos_gateway_deployed:
+        return {}
+
+    pos_gateway_params = dict(pos_gateway_params) if pos_gateway_params else {}
+
+    for k, v in POS_GATEWAY_ARGS.items():
+        pos_gateway_params.setdefault(k, v)
+
+    return _sort_dict_by_values(pos_gateway_params)
 
 
 def _parse_observability_params(is_observability_deployed, observability_params):

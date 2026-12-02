@@ -71,12 +71,14 @@ COMPONENT_REPOS = {
     "l2_cl_queue_image": ("rabbitmq", "rabbitmq/rabbitmq-server"),
     # additional services
     "nginx_image": ("nginx", "nginx/nginx"),
+    "pos_gateway_image": ("pos-gateway", "0xPolygon/pos-gateway"),
     "status_checker_image": ("status-checker", "0xPolygon/status-checker"),
     # observability
     "prometheus_image": ("prometheus", "prometheus/prometheus"),
     "grafana_image": ("grafana", "grafana/grafana"),
     "panoptichain_image": ("panoptichain", "0xPolygon/panoptichain"),
     # sequence store (preconfirmation experiment)
+    "seqstore_image": ("sequence-store", "0xPolygon/sequence-store"),
     "seqstore_redpanda_image": ("redpanda", "redpanda-data/redpanda"),
     "seqstore_envoy_image": ("envoy", "envoyproxy/envoy"),
 }

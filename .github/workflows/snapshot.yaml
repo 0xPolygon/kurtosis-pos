@@ -10,11 +10,9 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+  # Every pull request builds the two small variants; the large ones run on the
+  # schedule, on dispatch and on tag pushes only (see the matrix below).
   pull_request:
-    paths:
-      - .github/actions/compose/**
-      - .github/workflows/snapshot.yaml
-      - scripts/snapshot/**
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -46,20 +44,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        devnet_type: [small, large]
+        # A pull request builds the two small variants; the large ones (8-core
+        # runners, billable) run on the schedule, on dispatch and on tag pushes
+        # only. The condition sits here rather than in the job's `if` because
+        # `jobs.<job_id>.if` is evaluated before the matrix exists and cannot
+        # read `matrix.devnet_type`.
+        devnet_type: ${{ github.event_name == 'pull_request' && fromJson('["small"]') || fromJson('["small", "large"]') }}
         l1_backend: [ethereum-package, anvil]
-        include:
-          - devnet_type: large
-            l1_backend: ethereum-package
-            extra_flags: --args-file .github/configs/large.yml.norun
-          - devnet_type: small
-            l1_backend: anvil
-            extra_flags: --args-file .github/configs/l1-backends/anvil.yml
-            l1_rpc: anvil
-          - devnet_type: large
-            l1_backend: anvil
-            extra_flags: --args-file .github/configs/large-anvil.yml.norun
-            l1_rpc: anvil
 
     env:
       # ethereum-package jobs keep their historical id so perf baselines carry over.
@@ -80,9 +71,21 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Deploy devnet
+        env:
+          # The leg picks its args file: the large variants build from a pinned
+          # .norun one, the anvil backend from the anvil one, and small +
+          # ethereum-package takes the package defaults.
+          ARGS_FILE: >-
+            ${{ matrix.devnet_type == 'large'
+                && (matrix.l1_backend == 'anvil'
+                    && '.github/configs/large-anvil.yml.norun'
+                    || '.github/configs/large.yml.norun')
+                || (matrix.l1_backend == 'anvil'
+                    && '.github/configs/l1-backends/anvil.yml'
+                    || '') }}
         run: |
           ./scripts/perf/measure.sh start deploy
-          kurtosis run --enclave=${{ env.ENCLAVE_NAME }} ${{ matrix.extra_flags }} .
+          kurtosis run --enclave=${{ env.ENCLAVE_NAME }} ${{ env.ARGS_FILE && format('--args-file {0}', env.ARGS_FILE) }} .
           ./scripts/perf/measure.sh end deploy --extra flavour=${{ matrix.devnet_type }}
 
       - name: Create snapshot
@@ -124,7 +127,7 @@ jobs:
         with:
           enclave_name: restored
           compose_file: ${{ github.workspace }}/tmp/docker-compose.yaml
-          l1_rpc: ${{ matrix.l1_rpc || 'el-1-geth-lighthouse' }}
+          l1_rpc: ${{ matrix.l1_backend == 'anvil' && 'anvil' || 'el-1-geth-lighthouse' }}
           pos_e2e_token: ${{ secrets.GH_TOKEN_POS_E2E_READ }}
 
       - uses: ./.github/actions/perf
