@@ -62,7 +62,7 @@ ethereum_package:
 | cl_type         | string | lighthouse                  | Consensus Layer (CL) client type                                |
 | cl_image        | string | sigp/lighthouse:v8.3.3      | Image for the CL client                                         |
 | el_type         | string | geth                        | Execution Layer (EL) client type                                |
-| el_image        | string | ethereum/client-go:v1.17.10 | Image for the EL client                                         |
+| el_image        | string | ethereum/client-go:v1.17.11 | Image for the EL client                                         |
 | use_separate_vc | bool   | true                        | Run the validator client in its own container                   |
 | vc_type         | string | lighthouse                  | Validator client type                                           |
 | vc_image        | string | sigp/lighthouse:v8.3.3      | Image for the validator client                                  |
