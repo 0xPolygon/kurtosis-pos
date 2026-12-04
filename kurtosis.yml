@@ -1,5 +1,5 @@
 name: github.com/0xPolygon/kurtosis-pos
 description: This is a Kurtosis package for deploying a Polygon PoS devnet
 replace:
-  github.com/ethpandaops/ethereum-package: github.com/ethpandaops/ethereum-package@ce0b87030c810fbeecd44202dfee357f858d24ff  # 2026-11-30
+  github.com/ethpandaops/ethereum-package: github.com/ethpandaops/ethereum-package@77cbfbb3f2c6ea7642ef612b087f18673a956d68  # 2026-12-04
   github.com/kurtosis-tech/prometheus-package: github.com/kurtosis-tech/prometheus-package@f3402ebad8cffe98eef990e41ca863f7e8746c21  # 2026-06-24

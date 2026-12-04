@@ -18,7 +18,7 @@ The L1, the L2 clients and the images that deploy them: the devnet does not star
 
 | Component                      | Deployed version                                                                                               | Latest stable version                                                                             | Status        |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------- |
-| bor                            | [2.13.0-beta4](https://github.com/0xPolygon/bor/releases/tag/v2.13.0-beta4)                                    | [2.11.2](https://github.com/0xPolygon/bor/releases/tag/v2.11.2)                                   | ⚡️ ahead      |
+| bor                            | [2.13.0-beta5](https://github.com/0xPolygon/bor/releases/tag/v2.13.0-beta5)                                    | [2.11.2](https://github.com/0xPolygon/bor/releases/tag/v2.11.2)                                   | ⚡️ ahead      |
 | foundry                        | [1.10.1](https://github.com/foundry-rs/foundry/releases/tag/v1.10.1)                                           | [1.10.1](https://github.com/foundry-rs/foundry/releases/tag/v1.10.1)                              | ✅ up to date |
 | geth                           | [1.17.11](https://github.com/ethereum/go-ethereum/releases/tag/v1.17.11)                                       | [1.17.11](https://github.com/ethereum/go-ethereum/releases/tag/v1.17.11)                          | ✅ up to date |
 | heimdall-v2                    | [0.14.2](https://github.com/0xPolygon/heimdall-v2/releases/tag/v0.14.2)                                        | [0.14.2](https://github.com/0xPolygon/heimdall-v2/releases/tag/v0.14.2)                           | ✅ up to date |
@@ -54,7 +54,7 @@ External Kurtosis packages the package depends on. Versions are pinned in the [`
 
 | Package                                                                                    | Pinned version                                                                                                | Latest stable version                                                                                                | Status        |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------- |
-| [github.com/ethpandaops/ethereum-package](https://github.com/ethpandaops/ethereum-package) | [ce0b87030c81](https://github.com/ethpandaops/ethereum-package/tree/ce0b87030c810fbeecd44202dfee357f858d24ff) | [HEAD (ce0b87030c81)](https://github.com/ethpandaops/ethereum-package/tree/ce0b87030c810fbeecd44202dfee357f858d24ff) | ✅ up to date |
+| [github.com/ethpandaops/ethereum-package](https://github.com/ethpandaops/ethereum-package) | [77cbfbb3f2c6](https://github.com/ethpandaops/ethereum-package/tree/77cbfbb3f2c6ea7642ef612b087f18673a956d68) | [HEAD (77cbfbb3f2c6)](https://github.com/ethpandaops/ethereum-package/tree/77cbfbb3f2c6ea7642ef612b087f18673a956d68) | ✅ up to date |
 
 ### Additional
 

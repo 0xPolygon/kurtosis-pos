@@ -69,11 +69,11 @@ if el_type == constants.EL_TYPE.bor: ...
 
 ```python
 # DON'T — image strings scattered across launchers
-image = "ghcr.io/0xpolygon/bor:v2.13.0-beta4"
+image = "ghcr.io/0xpolygon/bor:v2.13.0-beta5"
 
 # DO — constants.star
 IMAGES = {
-    "l2_el_bor_image":         "ghcr.io/0xpolygon/bor:v2.13.0-beta4",
+    "l2_el_bor_image":         "ghcr.io/0xpolygon/bor:v2.13.0-beta5",
     "l2_cl_heimdall_v2_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.2",
 }
 
