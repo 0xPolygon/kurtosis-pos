@@ -12,21 +12,22 @@ Hard forks of the L1 and of Polygon PoS: when the devnet activates each one, com
 
 Fork epochs are the ethereum-package `minimal` preset defaults, overridden in [`src/config/input_parser.star`](https://github.com/0xPolygon/kurtosis-pos/blob/main/src/config/input_parser.star).
 
-| CL fork   | EL fork   | Devnet status | Devnet epoch | Sepolia epoch                                         | Mainnet epoch                                 |
-| --------- | --------- | ------------- | ------------ | ----------------------------------------------------- | --------------------------------------------- |
-| gloas     | amsterdam | ✅ enabled    | 0            | [353024](https://beaconscan.com/sepolia/epoch/353024) | —                                             |
-| bpo_2     | bpo2      | ✅ enabled    | 0            | [275712](https://beaconscan.com/sepolia/epoch/275712) | [419072](https://beaconscan.com/epoch/419072) |
-| bpo_1     | bpo1      | ✅ enabled    | 0            | [274176](https://beaconscan.com/sepolia/epoch/274176) | [412672](https://beaconscan.com/epoch/412672) |
-| fulu      | osaka     | ✅ enabled    | 0            | [272640](https://beaconscan.com/sepolia/epoch/272640) | [411392](https://beaconscan.com/epoch/411392) |
-| electra   | prague    | ✅ enabled    | 0            | [222464](https://beaconscan.com/sepolia/epoch/222464) | [364032](https://beaconscan.com/epoch/364032) |
-| deneb     | cancun    | ✅ enabled    | 0            | [132608](https://beaconscan.com/sepolia/epoch/132608) | [269568](https://beaconscan.com/epoch/269568) |
-| capella   | shanghai  | ✅ enabled    | 0            | [56832](https://beaconscan.com/sepolia/epoch/56832)   | [194048](https://beaconscan.com/epoch/194048) |
-| bellatrix | —         | ✅ enabled    | 0            | [100](https://beaconscan.com/sepolia/epoch/100)       | [144896](https://beaconscan.com/epoch/144896) |
-| altair    | —         | ✅ enabled    | 0            | [50](https://beaconscan.com/sepolia/epoch/50)         | [74240](https://beaconscan.com/epoch/74240)   |
+| CL fork   | EL fork   | Devnet status        | Devnet epoch | Sepolia epoch                                         | Mainnet epoch                                 |
+| --------- | --------- | -------------------- | ------------ | ----------------------------------------------------- | --------------------------------------------- |
+| eip8483   | —         | ⏳ not supported yet | —            | —                                                     | —                                             |
+| gloas     | amsterdam | ✅ enabled           | 0            | [353024](https://beaconscan.com/sepolia/epoch/353024) | —                                             |
+| bpo_2     | bpo2      | ✅ enabled           | 0            | [275712](https://beaconscan.com/sepolia/epoch/275712) | [419072](https://beaconscan.com/epoch/419072) |
+| bpo_1     | bpo1      | ✅ enabled           | 0            | [274176](https://beaconscan.com/sepolia/epoch/274176) | [412672](https://beaconscan.com/epoch/412672) |
+| fulu      | osaka     | ✅ enabled           | 0            | [272640](https://beaconscan.com/sepolia/epoch/272640) | [411392](https://beaconscan.com/epoch/411392) |
+| electra   | prague    | ✅ enabled           | 0            | [222464](https://beaconscan.com/sepolia/epoch/222464) | [364032](https://beaconscan.com/epoch/364032) |
+| deneb     | cancun    | ✅ enabled           | 0            | [132608](https://beaconscan.com/sepolia/epoch/132608) | [269568](https://beaconscan.com/epoch/269568) |
+| capella   | shanghai  | ✅ enabled           | 0            | [56832](https://beaconscan.com/sepolia/epoch/56832)   | [194048](https://beaconscan.com/epoch/194048) |
+| bellatrix | —         | ✅ enabled           | 0            | [100](https://beaconscan.com/sepolia/epoch/100)       | [144896](https://beaconscan.com/epoch/144896) |
+| altair    | —         | ✅ enabled           | 0            | [50](https://beaconscan.com/sepolia/epoch/50)         | [74240](https://beaconscan.com/epoch/74240)   |
 
 Checked against:
 
-- [ethereum-package ce0b87030c81](https://github.com/ethpandaops/ethereum-package/blob/ce0b87030c810fbeecd44202dfee357f858d24ff/src/package_io/input_parser.star)
+- [ethereum-package 77cbfbb3f2c6](https://github.com/ethpandaops/ethereum-package/blob/77cbfbb3f2c6ea7642ef612b087f18673a956d68/src/package_io/input_parser.star)
 - [geth v1.17.11](https://github.com/ethereum/go-ethereum/blob/v1.17.11/params/config.go)
 - [lighthouse v8.3.3](https://github.com/sigp/lighthouse/blob/v8.3.3/common/eth2_network_config/built_in_network_configs/mainnet/config.yaml)
 
