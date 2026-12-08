@@ -23,13 +23,33 @@ env:
   DEVTOOLS_SLACK_ALERTS_CHANNEL_ID: C04DS0SG599
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: changes
+        uses: ./.github/actions/changes
+        with:
+          github_token: ${{ github.token }}
+
   snapshot:
+    needs: changes
     runs-on: ${{ matrix.devnet_type == 'large' && 'ubuntu-latest-8-cores' || 'ubuntu-latest' }}
     # Hard-pin to the canonical org so a fork of this public repo can never
     # schedule a job on `0xPolygon`'s billable larger runners, and skip fork
     # PRs: `github.repository` is the base repo for those, so the first check
     # alone would run attacker-controlled workflow files on the larger runner.
     if: >-
+      needs.changes.outputs.code == 'true' &&
       github.repository == '0xPolygon/kurtosis-pos' &&
       (github.event_name != 'pull_request' ||
        github.event.pull_request.head.repo.full_name == github.repository)
@@ -236,3 +256,27 @@ jobs:
                 }
               ]
             }
+
+  # Single check to require in the branch protection: the devnet jobs are
+  # skipped on docs-only pull requests, and a skipped matrix job never reports
+  # the per-entry names (run-with-all, snapshot (small, anvil)...) that a
+  # required check would wait for.
+  ci-gate:
+    runs-on: ubuntu-latest
+    if: always()
+    permissions: {}
+    needs:
+      - changes
+      - snapshot
+    steps:
+      - name: Fail if a job failed or was cancelled
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e '[.[].result] | any(. == "failure" or . == "cancelled") | not' <<< "$NEEDS"
+      # Snapshot never runs on fork PRs (larger runners), so a code change from a
+      # fork must not pass the gate without a maintainer running it on a branch.
+      - name: Fail if a fork PR changes code
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && needs.changes.outputs.code == 'true'
+        run: |
+          echo "Snapshot does not run on fork PRs: push the branch to the repository to run it."
+          exit 1

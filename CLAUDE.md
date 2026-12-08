@@ -20,8 +20,8 @@ typos .                                                            # check typos
 rumdl .                                                            # lint markdown
 kurtosis-test .                                                    # unit tests
 kurtosis run --enclave pos .                                       # deploy
-tools/devnet-monitor/devnet-monitor bor --enclave pos              # verify EL blocks
-tools/devnet-monitor/devnet-monitor checkpoints --enclave pos      # verify checkpoints
+scripts/devnet-monitor/devnet-monitor bor --enclave pos              # verify EL blocks
+scripts/devnet-monitor/devnet-monitor checkpoints --enclave pos      # verify checkpoints
 ```
 
 ## Service naming (0-indexed)
