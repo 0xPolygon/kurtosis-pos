@@ -90,11 +90,11 @@ jobs:
       - uses: actions/checkout@v7
       - id: set-matrix
         run: |
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            # Nightly mode: include all configs except cl-el-genesis, external-l1, and e2e-tests (handled by test-e2e job)
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            # Full mode (every event but pull requests): include all configs except cl-el-genesis, external-l1, and e2e-tests (handled by test-e2e job)
             file_paths=$(ls -R ./.github/configs/{*,*/*,*/*/*}.yml | grep -Ev "cl-el-genesis|external-l1|e2e-tests")
           else
-            # Regular mode: exclude nightly configs
+            # Pull requests: exclude the nightly configs
             file_paths=$(ls -R ./.github/configs/{*,*/*}.yml | grep -Ev "nightly")
           fi
           echo "file_paths=${file_paths}"
@@ -178,9 +178,9 @@ jobs:
           l1_rpc: ${{ contains(matrix.file.name, 'anvil') && 'anvil' || 'el-1-geth-lighthouse' }}
           pos_e2e_token: ${{ secrets.GH_TOKEN_POS_E2E_READ }}
 
-      # Nightly only, and only on the devnet where pos-gateway is deployed.
+      # Every run but pull requests, and only on the devnet where pos-gateway is deployed.
       - uses: ./.github/actions/test/pos-gateway
-        if: ${{ matrix.file.name == 'additional-services' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        if: ${{ matrix.file.name == 'additional-services' && github.event_name != 'pull_request' }}
         with:
           pos_e2e_token: ${{ secrets.GH_TOKEN_POS_E2E_READ }}
 
@@ -198,7 +198,7 @@ jobs:
           save_cache: ${{ github.ref == 'refs/heads/main' && matrix.file.name == 'heimdall-v2-bor' }}
 
   test-e2e:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -226,7 +226,7 @@ jobs:
           args_filename: e2e-tests
 
   run-with-external-l1:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -270,7 +270,7 @@ jobs:
           args_filename: external-l1
 
   run-with-cl-el-genesis:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
