@@ -37,7 +37,7 @@ runs:
             - '!docs/**'
             - '!.claude/**'
             - '!scripts/version-matrix/**'
-            - '!.github/workflows/{docs,version-matrix,checks,claude,publish-images}.y*ml'
+            - '!.github/workflows/!(deploy|snapshot|perf-report).y*ml'
             - '!.github/dependabot.yml'
             - '!.rumdl.toml'
             - '!typos.toml'
