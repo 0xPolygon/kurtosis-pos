@@ -261,6 +261,7 @@ jobs:
   ci-gate:
     runs-on: ubuntu-latest
     if: always()
+    permissions: {}
     needs:
       - snapshot
     steps:

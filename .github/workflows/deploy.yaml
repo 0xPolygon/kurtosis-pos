@@ -474,6 +474,7 @@ jobs:
   ci-gate:
     runs-on: ubuntu-latest
     if: always()
+    permissions: {}
     needs:
       - run-without-args
       - run-with-args
