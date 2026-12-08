@@ -26,7 +26,27 @@ env:
   DEVTOOLS_SLACK_ALERTS_CHANNEL_ID: C04DS0SG599
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: changes
+        uses: ./.github/actions/changes
+        with:
+          github_token: ${{ github.token }}
+
   run-without-args:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -60,6 +80,8 @@ jobs:
         if: always()
 
   list-ymls:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 1
     outputs:
@@ -92,7 +114,8 @@ jobs:
           echo "matrix=${matrix}" >> $GITHUB_OUTPUT
 
   run-with-args:
-    needs: [list-ymls]
+    needs: [changes, list-ymls]
+    if: needs.changes.outputs.code == 'true'
     name: run-with-${{ matrix.file.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -373,8 +396,10 @@ jobs:
   # included; workflow-summary below only pings Slack for scheduled runs.
   run-summary:
     runs-on: ubuntu-latest
-    if: always()
+    if: always() && needs.changes.outputs.code == 'true'
     needs:
+      - changes
+      - list-ymls
       - run-without-args
       - run-with-args
       - test-e2e
@@ -397,6 +422,8 @@ jobs:
     runs-on: ubuntu-latest
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     needs:
+      - changes
+      - list-ymls
       - run-without-args
       - run-with-args
       - test-e2e
@@ -443,3 +470,25 @@ jobs:
                 }
               ]
             }
+
+  # Single check to require in the branch protection: the devnet jobs are
+  # skipped on docs-only pull requests, and a skipped matrix job never reports
+  # the per-entry names (run-with-all, snapshot (small, anvil)...) that a
+  # required check would wait for.
+  ci-gate:
+    runs-on: ubuntu-latest
+    if: always()
+    permissions: {}
+    needs:
+      - changes
+      - list-ymls
+      - run-without-args
+      - run-with-args
+      - test-e2e
+      - run-with-external-l1
+      - run-with-cl-el-genesis
+    steps:
+      - name: Fail if a job failed or was cancelled
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e '[.[].result] | any(. == "failure" or . == "cancelled") | not' <<< "$NEEDS"
