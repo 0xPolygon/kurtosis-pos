@@ -270,3 +270,10 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: jq -e '[.[].result] | any(. == "failure" or . == "cancelled") | not' <<< "$NEEDS"
+      # Snapshot never runs on fork PRs (larger runners), so a code change from a
+      # fork must not pass the gate without a maintainer running it on a branch.
+      - name: Fail if a fork PR changes code
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && needs.changes.outputs.code == 'true'
+        run: |
+          echo "Snapshot does not run on fork PRs: push the branch to the repository to run it."
+          exit 1
