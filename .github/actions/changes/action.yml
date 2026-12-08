@@ -13,34 +13,32 @@ inputs:
 outputs:
   code:
     description: '"true" when a file that affects the devnets changed, "false" otherwise.'
-    value: ${{ steps.filter.outputs.code }}
+    value: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
 
 runs:
   using: composite
   steps:
     - id: filter
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.github_token }}
-        EVENT: ${{ github.event_name }}
-        PR: ${{ github.event.pull_request.number }}
-        REPO: ${{ github.repository }}
-      run: |
-        if [ "$EVENT" != pull_request ]; then
-          echo "code=true" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
-        echo "Changed files:"
-        echo "$files"
-        # What the devnets are built from: the Starlark package, its static
-        # files, images and tools, the scripts and CI definitions the deploy and
-        # snapshot jobs run. Everything else (docs, markdown, version-matrix
-        # tooling, other workflows) cannot change a deployment. A new top-level
-        # path that is not listed here would skip the devnets: add it.
-        pattern='^(main\.star|kurtosis\.yml|src/|static_files/|docker/|tools/|scripts/|\.github/(configs|actions)/|\.github/workflows/(deploy|snapshot|perf-report)\.yaml$)'
-        if echo "$files" | grep -vE '^scripts/version-matrix/' | grep -qE "$pattern"; then
-          echo "code=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "code=false" >> "$GITHUB_OUTPUT"
-        fi
+      if: github.event_name == 'pull_request'
+      uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      with:
+        token: ${{ inputs.github_token }}
+        # `every`: a file counts only if it matches all the rules, i.e. it is
+        # not excluded below. This lists what is safe to skip, not what must
+        # run: a path that is not listed (new directory, new file type) runs
+        # the devnets, so a forgotten entry costs CI minutes instead of hiding
+        # a regression. Markdown is skipped at the top level only: one under
+        # src/ or static_files/ may be read by the package.
+        predicate-quantifier: every
+        filters: |
+          code:
+            - '**'
+            - '!*.md'
+            - '!docs/**'
+            - '!.claude/**'
+            - '!scripts/version-matrix/**'
+            - '!.github/workflows/{docs,version-matrix,checks,claude,publish-images}.y*ml'
+            - '!.github/dependabot.yml'
+            - '!.rumdl.toml'
+            - '!typos.toml'
+            - '!.editorconfig'
