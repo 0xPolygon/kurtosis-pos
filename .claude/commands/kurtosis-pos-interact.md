@@ -100,27 +100,27 @@ polycli loadtest --rpc-url "$RPC_URL" --private-key "$PK" --verbosity 700 --requ
 
 ## Health monitors
 
-Run these after deploy to confirm the devnet is healthy. Each subcommand polls until the condition is met or times out. Build the binary once with `cd tools/devnet-monitor && go build -o devnet-monitor .` (or run via `go run ./tools/devnet-monitor`).
+Run these after deploy to confirm the devnet is healthy. Each subcommand polls until the condition is met or times out. Build the binary once with `cd scripts/devnet-monitor && go build -o devnet-monitor .` (or run via `go run ./scripts/devnet-monitor`).
 
 ```bash
 # Poll all Bor EL RPCs until +40 blocks past startup baseline (sends txs to stimulate progress)
-tools/devnet-monitor/devnet-monitor bor --enclave pos
-tools/devnet-monitor/devnet-monitor bor --enclave my-enclave --min-blocks 80 --timeout 10m
+scripts/devnet-monitor/devnet-monitor bor --enclave pos
+scripts/devnet-monitor/devnet-monitor bor --enclave my-enclave --min-blocks 80 --timeout 10m
 
 # Poll Heimdall for CL block progress
-tools/devnet-monitor/devnet-monitor heimdall --enclave pos
+scripts/devnet-monitor/devnet-monitor heimdall --enclave pos
 
 # Poll until ≥1 span produced
-tools/devnet-monitor/devnet-monitor spans --enclave pos
+scripts/devnet-monitor/devnet-monitor spans --enclave pos
 
 # Poll until ≥1 milestone produced
-tools/devnet-monitor/devnet-monitor milestones --enclave pos
+scripts/devnet-monitor/devnet-monitor milestones --enclave pos
 
 # Poll until ≥1 checkpoint committed to L1
-tools/devnet-monitor/devnet-monitor checkpoints --enclave pos
+scripts/devnet-monitor/devnet-monitor checkpoints --enclave pos
 
 # Run every probe in parallel
-tools/devnet-monitor/devnet-monitor all --enclave pos
+scripts/devnet-monitor/devnet-monitor all --enclave pos
 ```
 
 ---

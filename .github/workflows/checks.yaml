@@ -73,15 +73,15 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: tools/devnet-monitor/go.mod
-          cache-dependency-path: tools/devnet-monitor/go.sum
+          go-version-file: scripts/devnet-monitor/go.mod
+          cache-dependency-path: scripts/devnet-monitor/go.sum
 
       - name: go vet
-        working-directory: tools/devnet-monitor
+        working-directory: scripts/devnet-monitor
         run: go vet ./...
 
       - name: go test
-        working-directory: tools/devnet-monitor
+        working-directory: scripts/devnet-monitor
         run: go test ./...
 
   shfmt:

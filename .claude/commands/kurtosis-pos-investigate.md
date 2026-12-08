@@ -150,8 +150,8 @@ deploy → health check → probe scenario → observe → document finding → 
 kurtosis run --enclave $ENCLAVE --args-file .github/configs/heimdall-v2-bor.yml .
 
 # 2. Health check — verify devnet is ready before probing
-tools/devnet-monitor/devnet-monitor bor --enclave $ENCLAVE
-tools/devnet-monitor/devnet-monitor checkpoints --enclave $ENCLAVE
+scripts/devnet-monitor/devnet-monitor bor --enclave $ENCLAVE
+scripts/devnet-monitor/devnet-monitor checkpoints --enclave $ENCLAVE
 
 # 3. Probe — run chosen scenario (see categories below)
 
@@ -539,7 +539,7 @@ for i in $(seq 1 3); do
   (
     ENCLAVE="pos-agent-$i"
     kurtosis run --enclave $ENCLAVE --args-file .github/configs/heimdall-v2-bor.yml .
-    tools/devnet-monitor/devnet-monitor bor --enclave $ENCLAVE
+    scripts/devnet-monitor/devnet-monitor bor --enclave $ENCLAVE
     # ... probe, observe, document ...
     kurtosis enclave rm --force $ENCLAVE
   ) &

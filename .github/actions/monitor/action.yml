@@ -37,7 +37,7 @@ runs:
       id: build
       shell: bash
       run: |
-        if [[ -x tools/devnet-monitor/devnet-monitor ]]; then
+        if [[ -x scripts/devnet-monitor/devnet-monitor ]]; then
           echo "exists=true" >> "$GITHUB_OUTPUT"
         fi
 
@@ -45,13 +45,13 @@ runs:
       if: steps.build.outputs.exists != 'true'
       uses: actions/setup-go@v7
       with:
-        go-version-file: tools/devnet-monitor/go.mod
-        cache-dependency-path: tools/devnet-monitor/go.sum
+        go-version-file: scripts/devnet-monitor/go.mod
+        cache-dependency-path: scripts/devnet-monitor/go.sum
 
     - name: Build devnet-monitor
       if: steps.build.outputs.exists != 'true'
       shell: bash
-      working-directory: tools/devnet-monitor
+      working-directory: scripts/devnet-monitor
       run: go build -o devnet-monitor .
 
     - name: Resolve target flag
@@ -78,23 +78,23 @@ runs:
 
     - name: Monitor bor block progress
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor bor ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor bor ${{ steps.target.outputs.flag }}
 
     - name: Monitor heimdall block progress
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor heimdall ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor heimdall ${{ steps.target.outputs.flag }}
 
     - name: Monitor span progress
       if: inputs.skip_spans != 'true'
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor spans ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor spans ${{ steps.target.outputs.flag }}
 
     - name: Monitor milestone progress
       if: inputs.skip_milestones != 'true'
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor milestones ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor milestones ${{ steps.target.outputs.flag }}
 
     - name: Monitor checkpoint progress
       if: inputs.skip_checkpoints != 'true'
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor checkpoints ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor checkpoints ${{ steps.target.outputs.flag }}
