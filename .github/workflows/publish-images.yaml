@@ -2,7 +2,15 @@ name: publish-images
 
 # Workflow to build and publish docker images to GHCR.
 on:
-  # Manual trigger (for publishing)
+  # On main, publish the pinned tags that do not exist yet. Every image change bumps a
+  # pin in one of these paths (enforced by build-images.yaml), and a published tag is
+  # never pushed again.
+  push:
+    branches: [main]
+    paths:
+      - docker/**
+      - src/config/constants.star
+  # Manual trigger: publishes the selected images, even over an existing tag.
   workflow_dispatch:
     inputs:
       image:
@@ -65,9 +73,38 @@ env:
   POLYGON_CLI_VERSION: v0.1.111
 
 jobs:
+  # List the images whose pinned tag is not in GHCR yet, as a JSON array.
+  missing-tags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.missing.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pyyaml
+        run: pip install pyyaml
+
+      - name: List the missing tags
+        id: missing
+        run: |
+          missing=()
+          while read -r image ref; do
+            if docker manifest inspect "${ref}" > /dev/null 2>&1; then
+              echo "${ref} is published"
+            else
+              echo "${ref} is missing"
+              missing+=("${image}")
+            fi
+          done < <(python3 scripts/setup-images/images.py pins)
+          echo "images=$(jq --compact-output --null-input '$ARGS.positional' --args "${missing[@]}")" >> "${GITHUB_OUTPUT}"
+
   publish-pos-contract-deployer:
-    # Run on PR/push (inputs.image doesn't exist), OR on manual trigger if selected
-    if: github.event_name != 'workflow_dispatch' || inputs.image == 'all' || inputs.image == 'pos-contract-deployer'
+    # On push, only when its tag is missing. On manual trigger, if selected.
+    needs: [missing-tags]
+    if: github.event_name == 'push' && contains(fromJSON(needs.missing-tags.outputs.images), 'pos-contract-deployer') || inputs.image == 'all' || inputs.image == 'pos-contract-deployer'
     environment: publish-images
     runs-on: ubuntu-latest
 
@@ -147,7 +184,8 @@ jobs:
           push-to-registry: true
 
   publish-pos-solc:
-    if: github.event_name != 'workflow_dispatch' || inputs.image == 'all' || inputs.image == 'pos-solc'
+    needs: [missing-tags]
+    if: github.event_name == 'push' && contains(fromJSON(needs.missing-tags.outputs.images), 'pos-solc') || inputs.image == 'all' || inputs.image == 'pos-solc'
     environment: publish-images
     runs-on: ubuntu-latest
 
@@ -201,8 +239,8 @@ jobs:
   publish-pos-el-genesis-builder:
     # The builder copies the compilers from the pos-solc tag, so it waits for that job when
     # both run. !failure() lets it still run when pos-solc is skipped.
-    needs: publish-pos-solc
-    if: ${{ !cancelled() && !failure() && (github.event_name != 'workflow_dispatch' || inputs.image == 'all' || inputs.image == 'pos-el-genesis-builder') }}
+    needs: [missing-tags, publish-pos-solc]
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'push' && contains(fromJSON(needs.missing-tags.outputs.images), 'pos-el-genesis-builder') || inputs.image == 'all' || inputs.image == 'pos-el-genesis-builder') }}
     environment: publish-images
     runs-on: ubuntu-latest
 
@@ -257,8 +295,9 @@ jobs:
           push-to-registry: true
 
   publish-pos-validator-config-generator:
-    # Run on PR/push (inputs.image doesn't exist), OR on manual trigger if selected
-    if: github.event_name != 'workflow_dispatch' || inputs.image == 'all' || inputs.image == 'pos-validator-config-generator'
+    # On push, only when its tag is missing. On manual trigger, if selected.
+    needs: [missing-tags]
+    if: github.event_name == 'push' && contains(fromJSON(needs.missing-tags.outputs.images), 'pos-validator-config-generator') || inputs.image == 'all' || inputs.image == 'pos-validator-config-generator'
     environment: publish-images
     runs-on: ubuntu-latest
 

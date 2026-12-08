@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""
+Build and check the setup images published by .github/workflows/publish-images.yaml.
+
+publish-images.yaml is the source of truth for how each image is built (context,
+Dockerfile, build args). The package pins the tag it runs: src/config/constants.star,
+or POS_SOLC_IMAGE in the genesis builder Dockerfile for pos-solc.
+
+Commands:
+  check --base <ref>  Print the images whose build inputs changed since <ref>. Fail if
+                      one of them did not bump its tag in both places, or if a pin does
+                      not match the tag publish-images.yaml publishes.
+  build <image>...    Build the images locally under their pinned tag, without pushing.
+                      Print the references built.
+  pins                Print each image with its pinned reference.
+"""
+
+import argparse
+import fnmatch
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+WORKFLOW = ".github/workflows/publish-images.yaml"
+CONSTANTS = "src/config/constants.star"
+GENESIS_BUILDER_DOCKERFILE = "docker/pos-el-genesis-builder.Dockerfile"
+
+# Build order: pos-el-genesis-builder copies the compilers from the pos-solc tag it pins.
+IMAGES = {
+    "pos-solc": {
+        "tag_env": "POS_SOLC_VERSION",
+        "pin_file": GENESIS_BUILDER_DOCKERFILE,
+        "pin_pattern": r'ARG POS_SOLC_IMAGE="([^"]+)"',
+    },
+    "pos-el-genesis-builder": {
+        "tag_env": "GENESIS_CONTRACTS_COMMIT_SHA",
+        "pin_file": CONSTANTS,
+        "pin_pattern": r'"pos_el_genesis_builder_image":\s*"([^"]+)"',
+    },
+    "pos-contract-deployer": {
+        "tag_env": "POS_CONTRACT_DEPLOYER_VERSION",
+        "pin_file": CONSTANTS,
+        "pin_pattern": r'"pos_contract_deployer_image":\s*"([^"]+)"',
+    },
+    "pos-validator-config-generator": {
+        "tag_env": "HEIMDALL_V2_VERSION",
+        "pin_file": CONSTANTS,
+        "pin_pattern": r'"pos_validator_config_generator_image":\s*"([^"]+)"',
+    },
+}
+
+ENV_REFERENCE = re.compile(r"\$\{\{\s*env\.(\w+)\s*\}\}")
+
+
+@dataclass
+class ImageState:
+    """One image as defined at a given commit."""
+
+    pin: str  # Reference the package runs, e.g. ghcr.io/0xpolygon/pos-solc:0.0.1.
+    tag: str  # Tag publish-images.yaml publishes.
+    context: str
+    file: str
+    build_args: dict
+    dockerfile: str
+
+    @property
+    def pin_tag(self) -> str:
+        return self.pin.rsplit(":", 1)[-1]
+
+
+def load_state(read) -> dict:
+    """Read every image from a commit. `read(path)` returns the file text, or None."""
+    workflow = yaml.safe_load(read(WORKFLOW))
+    env = {k: str(v) for k, v in workflow["env"].items()}
+    states = {}
+    for name, image in IMAGES.items():
+        steps = workflow["jobs"][f"publish-{name}"]["steps"]
+        build = next(s for s in steps if s.get("uses", "").startswith("docker/build-push-action@"))["with"]
+        build_args = {}
+        for line in (build.get("build-args") or "").splitlines():
+            if line.strip():
+                key, value = line.strip().split("=", 1)
+                build_args[key] = ENV_REFERENCE.sub(lambda m: env[m.group(1)], value)
+        match = re.search(image["pin_pattern"], read(image["pin_file"]) or "")
+        states[name] = ImageState(
+            pin=match.group(1) if match else "",
+            tag=env[image["tag_env"]],
+            context=build["context"],
+            file=build["file"],
+            build_args=build_args,
+            dockerfile=read(build["file"]) or "",
+        )
+    return states
+
+
+def local_sources(state: ImageState) -> list:
+    """Repo paths the Dockerfile copies from the build context."""
+    sources = []
+    for line in state.dockerfile.splitlines():
+        words = line.split()
+        if len(words) < 3 or words[0].upper() not in ("COPY", "ADD"):
+            continue
+        if any(w.startswith("--from=") for w in words):
+            continue
+        paths = [w for w in words[1:] if not w.startswith("--")]
+        sources += [str(Path(state.context) / p) for p in paths[:-1]]
+    return sources
+
+
+def changed_images(base: dict, head: dict, changed_paths: list) -> list:
+    """Images whose tag, Dockerfile, build args or copied files changed.
+
+    A new tag alone counts: it is not published yet, so the devnet needs the local build.
+    """
+    changed = []
+    for name, state in head.items():
+        before = base.get(name)
+        copied = any(
+            path == src or path.startswith(src.rstrip("/") + "/") or fnmatch.fnmatch(path, src)
+            for src in local_sources(state)
+            for path in changed_paths
+        )
+        if (
+            before is None
+            or copied
+            or (before.pin, before.tag, before.context, before.file, before.build_args, before.dockerfile)
+            != (state.pin, state.tag, state.context, state.file, state.build_args, state.dockerfile)
+        ):
+            changed.append(name)
+    return changed
+
+
+def check_errors(base: dict, head: dict, changed: list) -> list:
+    """Missing tag bumps of the changed images, and pins that drift from publish-images.yaml."""
+    errors = []
+    for name, state in head.items():
+        image = IMAGES[name]
+        tag_env, pin_file = image["tag_env"], image["pin_file"]
+        if not state.pin:
+            errors.append(f"{name}: no pin found in {pin_file}.")
+        elif state.pin_tag != state.tag:
+            errors.append(
+                f"{name}: {pin_file} pins {state.pin} but {WORKFLOW} publishes "
+                f"{tag_env}={state.tag}. Make them match."
+            )
+        before = base.get(name)
+        if name not in changed or before is None:
+            continue
+        if state.tag == before.tag:
+            errors.append(
+                f"{name}: its build inputs changed but {tag_env} is still {state.tag} in {WORKFLOW}. "
+                "Bump it so the change is published under a new tag."
+            )
+        if state.pin == before.pin:
+            errors.append(
+                f"{name}: its build inputs changed but {pin_file} still pins {state.pin}. "
+                "Bump it to the new tag."
+            )
+    return errors
+
+
+def git(*args) -> str:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def read_at(ref: str):
+    def read(path):
+        result = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True)
+        return result.stdout if result.returncode == 0 else None
+
+    return read
+
+
+def read_worktree(path):
+    file = Path(path)
+    return file.read_text() if file.exists() else None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check")
+    check.add_argument("--base", required=True, help="Commit to compare the working tree with")
+    build = commands.add_parser("build")
+    build.add_argument("images", nargs="+", choices=list(IMAGES))
+    commands.add_parser("pins")
+    args = parser.parse_args()
+
+    head = load_state(read_worktree)
+    if args.command == "pins":
+        for name, state in head.items():
+            print(name, state.pin)
+    elif args.command == "check":
+        base = load_state(read_at(args.base))
+        changed_paths = git("diff", "--name-only", args.base).split()
+        changed = changed_images(base, head, changed_paths)
+        errors = check_errors(base, head, changed)
+        for error in errors:
+            print(f"::error::{error}", file=sys.stderr)
+        print("\n".join(changed))
+        return 1 if errors else 0
+    elif args.command == "build":
+        for name in IMAGES:
+            if name not in args.images:
+                continue
+            state = head[name]
+            command = ["docker", "build", "--file", state.file, "--tag", state.pin]
+            for key, value in state.build_args.items():
+                command += ["--build-arg", f"{key}={value}"]
+            print(f"Building {state.pin}: {' '.join(command + [state.context])}", file=sys.stderr)
+            # Keep stdout for the references built.
+            subprocess.run(command + [state.context], check=True, stdout=sys.stderr)
+            print(state.pin)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

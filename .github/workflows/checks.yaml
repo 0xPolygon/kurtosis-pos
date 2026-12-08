@@ -41,6 +41,9 @@ jobs:
       - name: Verify external package pins
         run: python3 scripts/version-matrix/verify-package-pins.py
 
+      - name: Test the setup images script
+        run: python3 -m unittest discover scripts/setup-images
+
   typos:
     runs-on: ubuntu-latest
     timeout-minutes: 5

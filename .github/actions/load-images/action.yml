@@ -1,0 +1,28 @@
+name: load-images
+description: Load the setup images built by the build-images workflow into the local docker daemon
+
+# Use it after ./.github/actions/kurtosis/setup, which prunes every local image.
+inputs:
+  images:
+    description: Space-separated references built by the build-images workflow, empty when none
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: inputs.images != ''
+      with:
+        name: setup-images
+        path: ${{ runner.temp }}/setup-images
+
+    - name: Load the setup images
+      if: inputs.images != ''
+      shell: bash
+      env:
+        IMAGES: ${{ inputs.images }}
+      run: |
+        docker load --input "${RUNNER_TEMP}/setup-images/setup-images.tar"
+        rm -rf "${RUNNER_TEMP}/setup-images"
+        # shellcheck disable=SC2086 # Word splitting is wanted: one image per word.
+        docker image inspect --format '{{index .RepoTags 0}} {{.Id}}' ${IMAGES}
