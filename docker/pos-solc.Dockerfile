@@ -1,3 +1,6 @@
+# Tag of the image. Bump it when the compilers change, then update POS_SOLC_IMAGE in
+# pos-el-genesis-builder.Dockerfile.
+ARG IMAGE_VERSION="0.0.1"
 FROM debian:bookworm-slim AS solidity-builder
 LABEL description="Old solc releases built for linux/amd64 and linux/arm64"
 LABEL author="devtools@polygon.technology"

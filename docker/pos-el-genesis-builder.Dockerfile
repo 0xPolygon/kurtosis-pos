@@ -1,5 +1,9 @@
 # Compilers built once by pos-solc.Dockerfile and published by publish-images.yaml.
 ARG POS_SOLC_IMAGE="ghcr.io/0xpolygon/pos-solc:0.0.1"
+# Tag of the image: <GENESIS_CONTRACTS_TAG_OR_COMMIT_SHA>-r<IMAGE_REVISION>. Bump the revision
+# when the image changes but the genesis-contracts commit does not (e.g. a base image bump),
+# and reset it to 1 when the commit changes.
+ARG IMAGE_REVISION="1"
 FROM ${POS_SOLC_IMAGE} AS solc
 
 

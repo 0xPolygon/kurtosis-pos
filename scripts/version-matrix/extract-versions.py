@@ -107,7 +107,7 @@ BUILT_IMAGES = {
     "ethstats_server_image": ("ethstats-server", r"[0-9a-f]{7,40}"),
 }
 
-# Suffix of a rebuild of the same upstream version (build-image.yaml, `*_REVISION`).
+# Suffix of a rebuild of the same upstream version (`ARG IMAGE_REVISION` in the Dockerfiles).
 IMAGE_REVISION = re.compile(r"-r\d+$")
 
 # Built images tagged with the commit sha of an upstream repo. Shas cannot be

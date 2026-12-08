@@ -1,14 +1,13 @@
 name: build-images
 
 # Build, without pushing, the setup images whose build inputs changed (Dockerfile, copied
-# files, settings in build-image.yaml, tag), under the tag the package pins, once per
-# commit. Each image is built by build-image.yaml, the same workflow publish-images.yaml
+# files, tag), under the tag the package pins, once per commit. Each image is built by build-image.yaml, the same workflow publish-images.yaml
 # pushes with, for linux/amd64 only, and uploaded as the setup-image-<image> artifact. The
 # deploy and snapshot jobs wait for this run and load the artifacts with
 # ./.github/actions/load-images: kurtosis only pulls an image that is missing from the
 # local docker daemon, so they run the images built here even before publish-images.yaml
-# has pushed them. Also fails when such an image does not bump its tag in both
-# build-image.yaml and its pin.
+# has pushed them. Also fails when such an image does not bump its tag (in its Dockerfile)
+# and its pin.
 on:
   # Same events as the deploy jobs that compare with a base commit. Keep it unfiltered:
   # the devnet jobs wait for this run on every pull request and push to main.
@@ -48,9 +47,6 @@ jobs:
             BASE_SHA=$(git rev-parse "${GITHUB_SHA}^")
           fi
           echo "sha=${BASE_SHA}" >> "${GITHUB_OUTPUT}"
-
-      - name: Install pyyaml
-        run: pip install pyyaml
 
       - name: Check the image tag bumps
         id: check

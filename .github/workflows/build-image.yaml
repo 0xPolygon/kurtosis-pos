@@ -1,9 +1,9 @@
 name: build-image
 
 # Build one setup image. The only build definition of the setup images: publish-images.yaml
-# calls it to push them, build-images.yaml to test them in CI without pushing. The settings
-# step of each image is also read by scripts/setup-images/images.py, which checks the tag
-# bumps.
+# calls it to push them, build-images.yaml to test them in CI without pushing. What an image
+# contains (upstream versions and commits) and its tag are the ARG defaults of its Dockerfile:
+# scripts/setup-images/images.py derives the settings below from them and checks the tag bumps.
 #
 # The caller sets the permissions: packages, attestations, artifact-metadata and id-token
 # write to push, contents read otherwise.
@@ -31,48 +31,6 @@ on:
 env:
   REGISTRY: ghcr.io
 
-  # pos-contract-deployer settings
-  POS_CONTRACT_DEPLOYER_VERSION: 0.0.8
-  # pos-contracts (anvil-pos) - 2025-08-01 — bridge contracts, MATIC→POL migration
-  POS_CONTRACTS_ANVIL_POS_BRANCH: anvil-pos
-  POS_CONTRACTS_ANVIL_POS_COMMIT_SHA: d96d5929
-  # pos-contracts (main) - 2026-03-12 — only the upgraded ValidatorShare
-  # implementation. See upgrade-validator-share.sh for context.
-  POS_CONTRACTS_MAIN_BRANCH: main
-  POS_CONTRACTS_MAIN_COMMIT_SHA: 935dee17
-  # pos-portal - 2025-10-24
-  POS_PORTAL_BRANCH: master
-  POS_PORTAL_COMMIT_SHA: 3402faa
-  # fx-portal - 2023-12-19
-  FX_PORTAL_BRANCH: main
-  FX_PORTAL_COMMIT_SHA: 7319592
-  # spol-contracts - 2026-04-16
-  SPOL_CONTRACTS_BRANCH: main
-  SPOL_CONTRACTS_COMMIT_SHA: 3c4bdf6c
-  # pol-token - 2025-09-11 — production POL (PolygonEcosystemToken) and PolygonMigration
-  POL_TOKEN_BRANCH: main
-  POL_TOKEN_COMMIT_SHA: 5dafabc
-
-  # pos-solc settings: the old solc releases the genesis builder compiles with. Publish this
-  # image before pos-el-genesis-builder, which copies the binaries from the tag pinned in
-  # its Dockerfile (POS_SOLC_IMAGE).
-  POS_SOLC_VERSION: 0.0.1
-
-  # pos-el-genesis-builder settings
-  # genesis-contracts - 2026-11-13
-  GENESIS_CONTRACTS_BRANCH: master
-  GENESIS_CONTRACTS_COMMIT_SHA: 5c006e2
-  # Tag suffix -r<n>: bump it when the image changes but the genesis-contracts commit does
-  # not (e.g. a base image bump), and reset it to 1 when the commit changes.
-  EL_GENESIS_BUILDER_REVISION: 1
-
-  # pos-validator-config-generator settings
-  HEIMDALL_V2_VERSION: 0.14.2
-  POLYGON_CLI_VERSION: v0.1.111
-  # Tag suffix -r<n>: bump it when the image changes but HEIMDALL_V2_VERSION does not
-  # (e.g. a base image or polycli bump), and reset it to 1 when HEIMDALL_V2_VERSION changes.
-  VALIDATOR_CONFIG_GENERATOR_REVISION: 1
-
 jobs:
   build:
     name: ${{ inputs.image }}
@@ -84,97 +42,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # One settings step per image. Each one exports IMAGE_CONTEXT, IMAGE_FILE, IMAGE_TAG,
-      # IMAGE_BUILD_ARGS and IMAGE_LABELS for the build steps below.
-
-      # Tag with the deployer's own semver, since the image bundles multiple upstream repos
-      # (pos-contracts + pos-portal + spol-contracts): no single commit SHA fits.
-      - name: Settings of pos-contract-deployer
-        if: inputs.image == 'pos-contract-deployer'
-        env:
-          IMAGE_CONTEXT: .
-          IMAGE_FILE: docker/pos-contract-deployer.Dockerfile
-          IMAGE_TAG: ${{ env.POS_CONTRACT_DEPLOYER_VERSION }}
-          IMAGE_BUILD_ARGS: |
-            POS_CONTRACTS_ANVIL_POS_BRANCH=${{ env.POS_CONTRACTS_ANVIL_POS_BRANCH }}
-            POS_CONTRACTS_ANVIL_POS_TAG_OR_COMMIT_SHA=${{ env.POS_CONTRACTS_ANVIL_POS_COMMIT_SHA }}
-            POS_CONTRACTS_MAIN_BRANCH=${{ env.POS_CONTRACTS_MAIN_BRANCH }}
-            POS_CONTRACTS_MAIN_TAG_OR_COMMIT_SHA=${{ env.POS_CONTRACTS_MAIN_COMMIT_SHA }}
-            POS_PORTAL_BRANCH=${{ env.POS_PORTAL_BRANCH }}
-            POS_PORTAL_TAG_OR_COMMIT_SHA=${{ env.POS_PORTAL_COMMIT_SHA }}
-            FX_PORTAL_BRANCH=${{ env.FX_PORTAL_BRANCH }}
-            FX_PORTAL_TAG_OR_COMMIT_SHA=${{ env.FX_PORTAL_COMMIT_SHA }}
-            SPOL_CONTRACTS_BRANCH=${{ env.SPOL_CONTRACTS_BRANCH }}
-            SPOL_CONTRACTS_TAG_OR_COMMIT_SHA=${{ env.SPOL_CONTRACTS_COMMIT_SHA }}
-            POL_TOKEN_BRANCH=${{ env.POL_TOKEN_BRANCH }}
-            POL_TOKEN_TAG_OR_COMMIT_SHA=${{ env.POL_TOKEN_COMMIT_SHA }}
-          IMAGE_LABELS: |
-            org.opencontainers.image.version=${{ env.POS_CONTRACT_DEPLOYER_VERSION }}
-            com.polygon.pos-contracts-anvil-pos.branch=${{ env.POS_CONTRACTS_ANVIL_POS_BRANCH }}
-            com.polygon.pos-contracts-anvil-pos.commit=${{ env.POS_CONTRACTS_ANVIL_POS_COMMIT_SHA }}
-            com.polygon.pos-contracts-main.branch=${{ env.POS_CONTRACTS_MAIN_BRANCH }}
-            com.polygon.pos-contracts-main.commit=${{ env.POS_CONTRACTS_MAIN_COMMIT_SHA }}
-            com.polygon.pos-portal.branch=${{ env.POS_PORTAL_BRANCH }}
-            com.polygon.pos-portal.commit=${{ env.POS_PORTAL_COMMIT_SHA }}
-            com.polygon.fx-portal.branch=${{ env.FX_PORTAL_BRANCH }}
-            com.polygon.fx-portal.commit=${{ env.FX_PORTAL_COMMIT_SHA }}
-            com.polygon.spol-contracts.branch=${{ env.SPOL_CONTRACTS_BRANCH }}
-            com.polygon.spol-contracts.commit=${{ env.SPOL_CONTRACTS_COMMIT_SHA }}
-            com.polygon.pol-token.branch=${{ env.POL_TOKEN_BRANCH }}
-            com.polygon.pol-token.commit=${{ env.POL_TOKEN_COMMIT_SHA }}
-        run: &export-settings |
-          for name in IMAGE_CONTEXT IMAGE_FILE IMAGE_TAG IMAGE_BUILD_ARGS IMAGE_LABELS; do
-            printf '%s<<EOF\n%s\nEOF\n' "${name}" "${!name}" >> "${GITHUB_ENV}"
-          done
-
-      # Bump POS_SOLC_VERSION when the compilers change, then update POS_SOLC_IMAGE in
-      # pos-el-genesis-builder.Dockerfile.
-      - name: Settings of pos-solc
-        if: inputs.image == 'pos-solc'
-        env:
-          IMAGE_CONTEXT: docker
-          IMAGE_FILE: docker/pos-solc.Dockerfile
-          IMAGE_TAG: ${{ env.POS_SOLC_VERSION }}
-          IMAGE_BUILD_ARGS: ""
-          IMAGE_LABELS: ""
-        run: *export-settings
-
-      # Tag with the genesis-contracts commit SHA and an image revision, so a rebuild of the
-      # same commit gets a new tag.
-      - name: Settings of pos-el-genesis-builder
-        if: inputs.image == 'pos-el-genesis-builder'
-        env:
-          IMAGE_CONTEXT: docker
-          IMAGE_FILE: docker/pos-el-genesis-builder.Dockerfile
-          IMAGE_TAG: ${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}-r${{ env.EL_GENESIS_BUILDER_REVISION }}
-          IMAGE_BUILD_ARGS: |
-            GENESIS_CONTRACTS_BRANCH=${{ env.GENESIS_CONTRACTS_BRANCH }}
-            GENESIS_CONTRACTS_TAG_OR_COMMIT_SHA=${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}
-          IMAGE_LABELS: ""
-        run: *export-settings
-
-      # Tag with the Heimdall v2 version and an image revision, so a rebuild of the same
-      # version gets a new tag.
-      - name: Settings of pos-validator-config-generator
-        if: inputs.image == 'pos-validator-config-generator'
-        env:
-          IMAGE_CONTEXT: docker
-          IMAGE_FILE: docker/pos-validator-config-generator.Dockerfile
-          IMAGE_TAG: ${{ env.HEIMDALL_V2_VERSION }}-r${{ env.VALIDATOR_CONFIG_GENERATOR_REVISION }}
-          IMAGE_BUILD_ARGS: |
-            HEIMDALL_V2_VERSION=${{ env.HEIMDALL_V2_VERSION }}
-            POLYGON_CLI_VERSION=${{ env.POLYGON_CLI_VERSION }}
-          IMAGE_LABELS: ""
-        run: *export-settings
-
-      - name: Check the image settings
+      # Exports IMAGE_CONTEXT, IMAGE_FILE, IMAGE_TAG and IMAGE_LABELS for the steps below.
+      - name: Read the image settings
         env:
           IMAGE: ${{ inputs.image }}
-        run: |
-          if [[ -z "${IMAGE_FILE:-}" ]]; then
-            echo "::error::Unknown image ${IMAGE}."
-            exit 1
-          fi
+        run: python3 scripts/setup-images/images.py settings "${IMAGE}" >> "${GITHUB_ENV}"
 
       # The image the build depends on (pos-solc for the genesis builder) is not published
       # yet: load it from this run, and build with the docker driver, which sees local images.
@@ -223,7 +95,6 @@ jobs:
         with:
           context: ${{ env.IMAGE_CONTEXT }}
           file: ${{ env.IMAGE_FILE }}
-          build-args: ${{ env.IMAGE_BUILD_ARGS }}
           push: ${{ inputs.push }}
           load: ${{ !inputs.push }}
           tags: ${{ steps.meta.outputs.tags }}
