@@ -1,37 +1,37 @@
 name: build-images
 
 # Build, without pushing, the setup images whose build inputs changed (Dockerfile, copied
-# files, build args in publish-images.yaml, tag), under the tag the package pins. The
-# devnet jobs load them with ./.github/actions/load-images: kurtosis only pulls an image
-# that is missing from the local docker daemon, so they run the image built here even
-# before publish-images.yaml has pushed it. Also fails when such an image does not bump
-# its tag in both publish-images.yaml and its pin.
+# files, build args in publish-images.yaml, tag), under the tag the package pins, once per
+# commit. The deploy and snapshot jobs wait for this run and load its artifact with
+# ./.github/actions/load-images: kurtosis only pulls an image that is missing from the
+# local docker daemon, so they run the image built here even before publish-images.yaml
+# has pushed it. Also fails when such an image does not bump its tag in both
+# publish-images.yaml and its pin.
 on:
-  workflow_call:
-    outputs:
-      images:
-        description: Space-separated references of the images built, empty when none changed
-        value: ${{ jobs.build.outputs.images }}
+  # Same events as the deploy jobs that compare with a base commit. Keep it unfiltered:
+  # the devnet jobs wait for this run on every pull request and push to main.
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  build-images:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
       contents: read
-    outputs:
-      images: ${{ steps.build.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Only pull requests and pushes to main bring changes to compare. Scheduled and
-      # manual runs use the published images.
       - name: Fetch the base commit
         id: base
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -39,12 +39,10 @@ jobs:
           echo "sha=${BASE_SHA}" >> "${GITHUB_OUTPUT}"
 
       - name: Install pyyaml
-        if: steps.base.outputs.sha
         run: pip install pyyaml
 
       - name: Check the image tag bumps
         id: check
-        if: steps.base.outputs.sha
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
         run: |

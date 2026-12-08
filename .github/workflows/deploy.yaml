@@ -26,14 +26,7 @@ env:
   DEVTOOLS_SLACK_ALERTS_CHANNEL_ID: C04DS0SG599
 
 jobs:
-  # Setup images changed by this pull request or push, built locally for the devnets.
-  build-images:
-    uses: ./.github/workflows/build-images.yaml
-    permissions:
-      contents: read
-
   run-without-args:
-    needs: [build-images]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -44,9 +37,8 @@ jobs:
           docker_username: ${{ secrets.DOCKER_USERNAME }}
           docker_token: ${{ secrets.DOCKER_TOKEN }}
 
+      # Setup images this change touches, built once by build-images.yaml.
       - uses: ./.github/actions/load-images
-        with:
-          images: ${{ needs.build-images.outputs.images }}
 
       - name: Deploy devnet
         run: |
@@ -103,7 +95,7 @@ jobs:
           echo "matrix=${matrix}" >> $GITHUB_OUTPUT
 
   run-with-args:
-    needs: [list-ymls, build-images]
+    needs: [list-ymls]
     name: run-with-${{ matrix.file.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -127,9 +119,8 @@ jobs:
           # Only this devnet deploys pos-gateway, hosted on this registry.
           gcp_extra_registries: ${{ matrix.file.name == 'additional-services' && 'europe-west3-docker.pkg.dev' || '' }}
 
+      # Setup images this change touches, built once by build-images.yaml.
       - uses: ./.github/actions/load-images
-        with:
-          images: ${{ needs.build-images.outputs.images }}
 
       # Forks get neither OIDC (private GAR) nor a GITHUB_TOKEN that can read the
       # internal GHCR packages, so leave out the services that need them.
