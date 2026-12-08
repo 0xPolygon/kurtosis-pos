@@ -1,0 +1,46 @@
+name: changes
+description: |
+  Tell whether the change can affect what the package deploys, so that the
+  deploy and snapshot workflows skip their devnet jobs on docs-only changes.
+  Outside a pull request (push, schedule, dispatch, tag) it always answers true.
+  Needs `pull-requests: read` on the calling job.
+
+inputs:
+  github_token:
+    description: Token used to list the files of the pull request.
+    required: true
+
+outputs:
+  code:
+    description: '"true" when a file that affects the devnets changed, "false" otherwise.'
+    value: ${{ steps.filter.outputs.code }}
+
+runs:
+  using: composite
+  steps:
+    - id: filter
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        EVENT: ${{ github.event_name }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        if [ "$EVENT" != pull_request ]; then
+          echo "code=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+        echo "Changed files:"
+        echo "$files"
+        # What the devnets are built from: the Starlark package, its static
+        # files, images and tools, the scripts and CI definitions the deploy and
+        # snapshot jobs run. Everything else (docs, markdown, version-matrix
+        # tooling, other workflows) cannot change a deployment. A new top-level
+        # path that is not listed here would skip the devnets: add it.
+        pattern='^(main\.star|kurtosis\.yml|src/|static_files/|docker/|tools/|scripts/|\.github/(configs|actions)/|\.github/workflows/(deploy|snapshot|perf-report)\.yaml$)'
+        if echo "$files" | grep -vE '^scripts/version-matrix/' | grep -qE "$pattern"; then
+          echo "code=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "code=false" >> "$GITHUB_OUTPUT"
+        fi
