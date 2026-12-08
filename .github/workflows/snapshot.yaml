@@ -254,7 +254,7 @@ jobs:
               ]
             }
 
-  # Single check to require in the branch protection: the devnet jobs are
+  # Check to require in the branch protection for this workflow: its jobs are
   # skipped on docs-only pull requests, and a skipped matrix job never reports
   # the per-entry names (run-with-all, snapshot (small, anvil)...) that a
   # required check would wait for.
