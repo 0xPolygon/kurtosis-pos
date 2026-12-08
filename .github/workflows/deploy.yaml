@@ -396,7 +396,7 @@ jobs:
   # included; workflow-summary below only pings Slack for scheduled runs.
   run-summary:
     runs-on: ubuntu-latest
-    if: always()
+    if: always() && needs.changes.outputs.code == 'true'
     needs:
       - changes
       - list-ymls
