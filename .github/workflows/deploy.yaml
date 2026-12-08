@@ -475,7 +475,7 @@ jobs:
   # skipped on docs-only pull requests, and a skipped matrix job never reports
   # the per-entry names (run-with-all, snapshot (small, anvil)...) that a
   # required check would wait for.
-  ci-gate:
+  deploy-gate:
     runs-on: ubuntu-latest
     if: always()
     permissions: {}
