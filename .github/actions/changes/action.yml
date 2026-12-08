@@ -37,7 +37,6 @@ runs:
             - '!docs/**'
             - '!.claude/**'
             - '!scripts/version-matrix/**'
-            - '!scripts/verify_eip2935.sh'
             - '!.github/workflows/!(deploy|snapshot|perf-report).y*ml'
             - '!.github/dependabot.yml'
             - '!.rumdl.toml'
