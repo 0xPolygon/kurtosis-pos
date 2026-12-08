@@ -15,57 +15,50 @@ env:
   HEIMDALL_V2_VERSION: 0.14.2
   VALIDATOR_CONFIG_GENERATOR_REVISION: 1
 jobs:
-  publish-pos-solc:
+  build:
     steps:
-      - uses: docker/metadata-action@sha
-        with:
-          images: ${{ env.REGISTRY }}/0xPolygon/pos-solc
-          tags: |
-            type=raw,value=${{ env.POS_SOLC_VERSION }}
-      - uses: docker/build-push-action@sha
-        with:
-          context: docker
-          file: docker/pos-solc.Dockerfile
-  publish-pos-el-genesis-builder:
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/metadata-action@sha
-        with:
-          images: ${{ env.REGISTRY }}/0xPolygon/pos-el-genesis-builder
-          tags: |
-            type=raw,value=${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}-r${{ env.EL_GENESIS_BUILDER_REVISION }}
-      - uses: docker/build-push-action@sha
-        with:
-          context: docker
-          file: docker/pos-el-genesis-builder.Dockerfile
-          build-args: |
-            GENESIS_CONTRACTS_TAG_OR_COMMIT_SHA=${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}
-  publish-pos-contract-deployer:
-    steps:
-      - uses: docker/metadata-action@sha
-        with:
-          images: ${{ env.REGISTRY }}/0xPolygon/pos-contract-deployer
-          tags: |
-            type=raw,value=${{ env.POS_CONTRACT_DEPLOYER_VERSION }}
-      - uses: docker/build-push-action@sha
-        with:
-          context: .
-          file: docker/pos-contract-deployer.Dockerfile
-          build-args: |
+      - uses: actions/checkout@sha
+      - name: Settings of pos-contract-deployer
+        if: inputs.image == 'pos-contract-deployer'
+        env:
+          IMAGE_CONTEXT: .
+          IMAGE_FILE: docker/pos-contract-deployer.Dockerfile
+          IMAGE_TAG: ${{ env.POS_CONTRACT_DEPLOYER_VERSION }}
+          IMAGE_BUILD_ARGS: |
             POS_CONTRACTS_TAG_OR_COMMIT_SHA=${{ env.POS_CONTRACTS_COMMIT_SHA }}
-  publish-pos-validator-config-generator:
-    steps:
+        run: &export-settings |
+          echo export
+      - name: Settings of pos-solc
+        if: inputs.image == 'pos-solc'
+        env:
+          IMAGE_CONTEXT: docker
+          IMAGE_FILE: docker/pos-solc.Dockerfile
+          IMAGE_TAG: ${{ env.POS_SOLC_VERSION }}
+          IMAGE_BUILD_ARGS: ""
+        run: *export-settings
+      - name: Settings of pos-el-genesis-builder
+        if: inputs.image == 'pos-el-genesis-builder'
+        env:
+          IMAGE_CONTEXT: docker
+          IMAGE_FILE: docker/pos-el-genesis-builder.Dockerfile
+          IMAGE_TAG: ${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}-r${{ env.EL_GENESIS_BUILDER_REVISION }}
+          IMAGE_BUILD_ARGS: |
+            GENESIS_CONTRACTS_TAG_OR_COMMIT_SHA=${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}
+        run: *export-settings
+      - name: Settings of pos-validator-config-generator
+        if: inputs.image == 'pos-validator-config-generator'
+        env:
+          IMAGE_CONTEXT: docker
+          IMAGE_FILE: docker/pos-validator-config-generator.Dockerfile
+          IMAGE_TAG: ${{ env.HEIMDALL_V2_VERSION }}-r${{ env.VALIDATOR_CONFIG_GENERATOR_REVISION }}
+          IMAGE_BUILD_ARGS: |
+            HEIMDALL_V2_VERSION=${{ env.HEIMDALL_V2_VERSION }}
+        run: *export-settings
       - uses: docker/metadata-action@sha
         with:
-          images: ${{ env.REGISTRY }}/0xPolygon/pos-validator-config-generator
+          images: ${{ env.REGISTRY }}/0xPolygon/${{ inputs.image }}
           tags: |
-            type=raw,value=${{ env.HEIMDALL_V2_VERSION }}-r${{ env.VALIDATOR_CONFIG_GENERATOR_REVISION }}
-      - uses: docker/build-push-action@sha
-        with:
-          context: docker
-          file: docker/pos-validator-config-generator.Dockerfile
-          build-args: |
-            HEIMDALL_V2_VERSION=${{ env.HEIMDALL_V2_VERSION }}
+            type=raw,value=${{ env.IMAGE_TAG }}
 """
 
 CONSTANTS = """
@@ -103,17 +96,20 @@ def bump(text, old, new):
 
 
 class LoadStateTest(unittest.TestCase):
-    def test_reads_pins_tags_and_build_args(self):
+    def test_reads_pins_tags_and_settings(self):
         state = repo()
         self.assertEqual(state["pos-solc"].pin, "ghcr.io/0xpolygon/pos-solc:0.0.1")
         self.assertEqual(state["pos-solc"].tag, "0.0.1")
         self.assertEqual(state["pos-el-genesis-builder"].tag, "5c006e2-r1")
         self.assertEqual(state["pos-contract-deployer"].repository, "ghcr.io/0xpolygon/pos-contract-deployer")
         self.assertEqual(
-            state["pos-el-genesis-builder"].build_args,
-            {"GENESIS_CONTRACTS_TAG_OR_COMMIT_SHA": "5c006e2"},
+            state["pos-el-genesis-builder"].settings["IMAGE_BUILD_ARGS"],
+            "GENESIS_CONTRACTS_TAG_OR_COMMIT_SHA=5c006e2\n",
         )
         self.assertEqual(state["pos-contract-deployer"].context, ".")
+
+    def test_commit_before_build_image_has_no_image(self):
+        self.assertEqual(repo(**{images.WORKFLOW: None}), {})
 
     def test_local_sources_skip_other_stages(self):
         self.assertEqual(
@@ -133,6 +129,9 @@ class LoadStateTest(unittest.TestCase):
 
 
 class ChangedImagesTest(unittest.TestCase):
+    def test_every_image_changed_since_a_commit_before_build_image(self):
+        self.assertEqual(images.changed_images({}, repo(), []), list(images.IMAGES))
+
     def test_nothing_changed(self):
         self.assertEqual(images.changed_images(repo(), repo(), ["README.md"]), [])
 

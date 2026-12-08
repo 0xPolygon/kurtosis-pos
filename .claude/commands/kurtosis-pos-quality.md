@@ -20,7 +20,7 @@ compatibility: Requires kurtosis CLI 1.23.0+, cargo (typos-cli, rumdl), and gh C
 | `deploy.yaml`         | PR / push / daily           | Deploys configs in `.github/configs/` (excludes `.norun`). On schedule/`workflow_dispatch` only, also runs `nightly/` configs. PR merges skip nightly configs. |
 | `snapshot.yaml`       | `workflow_dispatch`         | Deploys a devnet, takes a snapshot, publishes it as a Docker image                                                                                             |
 | `publish-images.yaml` | push to main / manual       | Publishes the setup images whose pinned tag is not in GHCR yet. A manual run publishes the selected images, even over an existing tag.                         |
-| `build-images.yaml`   | pull request / push to main | Builds the setup images a change touches under their pinned tag, once for deploy and snapshot. Fails if a touched image keeps its tag.                         |
+| `build-images.yaml`   | pull request / push to main | Builds the setup images a change touches with `build-image.yaml`, once for deploy and snapshot. Fails if a touched image keeps its tag.                        |
 | `docs.yaml`           | PR / push to main           | Builds the Docusaurus site; fails on broken links                                                                                                              |
 | `version-matrix.yml`  | weekly / `workflow_dispatch`| Checks the version matrix is up to date, opens or refreshes the bump PR and posts the status to Slack.                                                         |
 
@@ -138,7 +138,7 @@ Three images are maintained in this repo and hosted on `ghcr.io/0xPolygon/`:
 | `ghcr.io/0xpolygon/pos-el-genesis-builder:<sha>-r<n>`         | `docker/pos-el-genesis-builder.Dockerfile`         | Generate EL genesis                 |
 | `ghcr.io/0xpolygon/pos-validator-config-generator:<ver>-r<n>` | `docker/pos-validator-config-generator.Dockerfile` | Generate CL validator config        |
 
-On a pull request, `build-images.yaml` builds every image whose Dockerfile, copied files, build args or tag changed (`scripts/setup-images/images.py`), and the deploy and snapshot jobs load it: kurtosis only pulls images missing from the local docker daemon. It fails if such an image does not bump both its tag in `publish-images.yaml` and its pin. Once merged, `publish-images.yaml` publishes the new tags, after a `dev-tools` approval of the `publish-images` environment.
+`build-image.yaml` is the only build definition of these images (versions, build args, tags), called by `publish-images.yaml` to push and by `build-images.yaml` to test. On a pull request, `build-images.yaml` builds every image whose Dockerfile, copied files or settings changed (`scripts/setup-images/images.py`), one job per image for `linux/amd64`, and the deploy and snapshot jobs load them: kurtosis only pulls images missing from the local docker daemon. It fails if such an image does not bump both its tag in `build-image.yaml` and its pin. Once merged, `publish-images.yaml` publishes the new tags, after a `dev-tools` approval of the `publish-images` environment.
 
 ### Build and publish
 
@@ -155,7 +155,7 @@ Images are tagged with upstream commit SHA or version string — never `latest`.
 ### Bumping a setup image tag
 
 1. Update the tag in `constants.star` (`IMAGES` dict)
-2. Update the corresponding env var in `publish-images.yaml` (`POS_CONTRACT_DEPLOYER_VERSION`, `GENESIS_CONTRACTS_COMMIT_SHA`, or `HEIMDALL_V2_VERSION`)
+2. Update the corresponding env var in `build-image.yaml` (`POS_CONTRACT_DEPLOYER_VERSION`, `GENESIS_CONTRACTS_COMMIT_SHA`, or `HEIMDALL_V2_VERSION`)
    - `pos-el-genesis-builder` is tagged `<GENESIS_CONTRACTS_COMMIT_SHA>-r<EL_GENESIS_BUILDER_REVISION>` and `pos-validator-config-generator` `<HEIMDALL_V2_VERSION>-r<VALIDATOR_CONFIG_GENERATOR_REVISION>`: when only the image changes (e.g. a Dependabot base image bump), bump the revision; when the upstream version changes, reset it to 1
    - `pos-solc` is tagged `POS_SOLC_VERSION`: when you bump it, also bump `POS_SOLC_IMAGE` in `docker/pos-el-genesis-builder.Dockerfile`, then publish `pos-solc` before `pos-el-genesis-builder` (`image=all` does it in that order)
 3. Merge: `publish-images.yaml` pushes the new tag on main. Trigger it by hand only to republish an existing tag.

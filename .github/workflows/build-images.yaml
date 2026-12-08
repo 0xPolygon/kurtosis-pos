@@ -1,12 +1,14 @@
 name: build-images
 
 # Build, without pushing, the setup images whose build inputs changed (Dockerfile, copied
-# files, build args in publish-images.yaml, tag), under the tag the package pins, once per
-# commit. The deploy and snapshot jobs wait for this run and load its artifact with
+# files, settings in build-image.yaml, tag), under the tag the package pins, once per
+# commit. Each image is built by build-image.yaml, the same workflow publish-images.yaml
+# pushes with, for linux/amd64 only, and uploaded as the setup-image-<image> artifact. The
+# deploy and snapshot jobs wait for this run and load the artifacts with
 # ./.github/actions/load-images: kurtosis only pulls an image that is missing from the
-# local docker daemon, so they run the image built here even before publish-images.yaml
-# has pushed it. Also fails when such an image does not bump its tag in both
-# publish-images.yaml and its pin.
+# local docker daemon, so they run the images built here even before publish-images.yaml
+# has pushed them. Also fails when such an image does not bump its tag in both
+# build-image.yaml and its pin.
 on:
   # Same events as the deploy jobs that compare with a base commit. Keep it unfiltered:
   # the devnet jobs wait for this run on every pull request and push to main.
@@ -22,11 +24,14 @@ permissions:
   contents: read
 
 jobs:
-  build-images:
+  # List the images to build, as a JSON array.
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      images: ${{ steps.check.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -52,27 +57,53 @@ jobs:
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
         run: |
-          images=$(python3 scripts/setup-images/images.py check --base "${BASE_SHA}" | xargs)
-          echo "Images to build: ${images:-none}"
+          images=$(python3 scripts/setup-images/images.py check --base "${BASE_SHA}" | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))')
+          echo "Images to build: ${images}"
           echo "images=${images}" >> "${GITHUB_OUTPUT}"
 
-      - name: Build the images
-        id: build
-        if: steps.check.outputs.images
-        env:
-          IMAGES: ${{ steps.check.outputs.images }}
-        run: |
-          # Same clean-up as the kurtosis setup action: the images take several GB.
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
-          # shellcheck disable=SC2086 # Word splitting is wanted: one image per word.
-          refs=$(python3 scripts/setup-images/images.py build ${IMAGES} | xargs)
-          # shellcheck disable=SC2086
-          docker save --output "${RUNNER_TEMP}/setup-images.tar" ${refs}
-          echo "images=${refs}" >> "${GITHUB_OUTPUT}"
+  pos-contract-deployer:
+    needs: [check]
+    if: ${{ contains(fromJSON(needs.check.outputs.images), 'pos-contract-deployer') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      image: pos-contract-deployer
+      push: false
+      platforms: linux/amd64
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.build.outputs.images
-        with:
-          name: setup-images
-          path: ${{ runner.temp }}/setup-images.tar
-          retention-days: 1
+  pos-solc:
+    needs: [check]
+    if: ${{ contains(fromJSON(needs.check.outputs.images), 'pos-solc') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      image: pos-solc
+      push: false
+      platforms: linux/amd64
+
+  # The builder copies the compilers from the pos-solc tag it pins: when both change, that
+  # tag only exists in the pos-solc artifact. !failure() lets it run when pos-solc is skipped.
+  pos-el-genesis-builder:
+    needs: [check, pos-solc]
+    if: ${{ !cancelled() && !failure() && contains(fromJSON(needs.check.outputs.images), 'pos-el-genesis-builder') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      image: pos-el-genesis-builder
+      push: false
+      platforms: linux/amd64
+      local-images: ${{ contains(fromJSON(needs.check.outputs.images), 'pos-solc') && 'pos-solc' || '' }}
+
+  pos-validator-config-generator:
+    needs: [check]
+    if: ${{ contains(fromJSON(needs.check.outputs.images), 'pos-validator-config-generator') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      image: pos-validator-config-generator
+      push: false
+      platforms: linux/amd64

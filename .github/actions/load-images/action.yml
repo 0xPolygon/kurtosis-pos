@@ -2,9 +2,9 @@ name: load-images
 description: Wait for the build-images run of this commit and load the setup images it built into the local docker daemon
 
 # Use it after ./.github/actions/kurtosis/setup, which prunes every local image. The job
-# needs `actions: read` to read the build-images run and download its artifact.
+# needs `actions: read` to read the build-images run and download its artifacts.
 #
-# The artifact is only taken from a build-images.yaml run of this repository for the same
+# The artifacts are only taken from a build-images.yaml run of this repository for the same
 # event, head commit and head repository as this run, so a fork pull request can never
 # feed images to a run that has secrets. Its content is only passed to `docker load`.
 runs:
@@ -42,25 +42,26 @@ runs:
           echo "::error::build-images run ${run_id} failed: see its logs."
           exit 1
         fi
-        artifact=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" \
-          --jq '.artifacts[] | select(.name == "setup-images") | .name')
-        if [[ -z "${artifact}" ]]; then
-          echo "No setup image changed: the devnet uses the published images."
-        fi
+        artifacts=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" \
+          --jq '[.artifacts[] | select(.name | startswith("setup-image-")) | .name] | join(" ")')
+        echo "Setup images built: ${artifacts:-none, the devnet uses the published images}"
         echo "id=${run_id}" >> "${GITHUB_OUTPUT}"
-        echo "artifact=${artifact}" >> "${GITHUB_OUTPUT}"
+        echo "artifacts=${artifacts}" >> "${GITHUB_OUTPUT}"
 
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      if: steps.run.outputs.artifact
+      if: steps.run.outputs.artifacts
       with:
-        name: setup-images
+        pattern: setup-image-*
+        merge-multiple: true
         run-id: ${{ steps.run.outputs.id }}
         github-token: ${{ github.token }}
         path: ${{ runner.temp }}/setup-images
 
     - name: Load the setup images
-      if: steps.run.outputs.artifact
+      if: steps.run.outputs.artifacts
       shell: bash
       run: |
-        docker load --input "${RUNNER_TEMP}/setup-images/setup-images.tar"
+        for tar in "${RUNNER_TEMP}"/setup-images/*.tar; do
+          docker load --input "${tar}"
+        done
         rm -rf "${RUNNER_TEMP}/setup-images"
