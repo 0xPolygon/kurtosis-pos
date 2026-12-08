@@ -2,7 +2,7 @@
 """
 Build and check the setup images published by .github/workflows/publish-images.yaml.
 
-publish-images.yaml is the source of truth for how each image is built (context,
+publish-images.yaml is the source of truth for how each image is built (tag, context,
 Dockerfile, build args). The package pins the tag it runs: src/config/constants.star,
 or POS_SOLC_IMAGE in the genesis builder Dockerfile for pos-solc.
 
@@ -32,28 +32,25 @@ GENESIS_BUILDER_DOCKERFILE = "docker/pos-el-genesis-builder.Dockerfile"
 # Build order: pos-el-genesis-builder copies the compilers from the pos-solc tag it pins.
 IMAGES = {
     "pos-solc": {
-        "tag_env": "POS_SOLC_VERSION",
         "pin_file": GENESIS_BUILDER_DOCKERFILE,
         "pin_pattern": r'ARG POS_SOLC_IMAGE="([^"]+)"',
     },
     "pos-el-genesis-builder": {
-        "tag_env": "GENESIS_CONTRACTS_COMMIT_SHA",
         "pin_file": CONSTANTS,
         "pin_pattern": r'"pos_el_genesis_builder_image":\s*"([^"]+)"',
     },
     "pos-contract-deployer": {
-        "tag_env": "POS_CONTRACT_DEPLOYER_VERSION",
         "pin_file": CONSTANTS,
         "pin_pattern": r'"pos_contract_deployer_image":\s*"([^"]+)"',
     },
     "pos-validator-config-generator": {
-        "tag_env": "HEIMDALL_V2_VERSION",
         "pin_file": CONSTANTS,
         "pin_pattern": r'"pos_validator_config_generator_image":\s*"([^"]+)"',
     },
 }
 
 ENV_REFERENCE = re.compile(r"\$\{\{\s*env\.(\w+)\s*\}\}")
+RAW_TAG = re.compile(r"type=raw,value=(\S+)")
 
 
 @dataclass
@@ -76,19 +73,27 @@ def load_state(read) -> dict:
     """Read every image from a commit. `read(path)` returns the file text, or None."""
     workflow = yaml.safe_load(read(WORKFLOW))
     env = {k: str(v) for k, v in workflow["env"].items()}
+
+    def resolve(value):
+        return ENV_REFERENCE.sub(lambda m: env[m.group(1)], value)
+
     states = {}
     for name, image in IMAGES.items():
         steps = workflow["jobs"][f"publish-{name}"]["steps"]
-        build = next(s for s in steps if s.get("uses", "").startswith("docker/build-push-action@"))["with"]
+
+        def step_with(action):
+            return next(s for s in steps if s.get("uses", "").startswith(f"{action}@"))["with"]
+
+        build = step_with("docker/build-push-action")
         build_args = {}
         for line in (build.get("build-args") or "").splitlines():
             if line.strip():
                 key, value = line.strip().split("=", 1)
-                build_args[key] = ENV_REFERENCE.sub(lambda m: env[m.group(1)], value)
+                build_args[key] = resolve(value)
         match = re.search(image["pin_pattern"], read(image["pin_file"]) or "")
         states[name] = ImageState(
             pin=match.group(1) if match else "",
-            tag=env[image["tag_env"]],
+            tag=RAW_TAG.search(resolve(step_with("docker/metadata-action")["tags"])).group(1),
             context=build["context"],
             file=build["file"],
             build_args=build_args,
@@ -138,22 +143,21 @@ def check_errors(base: dict, head: dict, changed: list) -> list:
     """Missing tag bumps of the changed images, and pins that drift from publish-images.yaml."""
     errors = []
     for name, state in head.items():
-        image = IMAGES[name]
-        tag_env, pin_file = image["tag_env"], image["pin_file"]
+        pin_file = IMAGES[name]["pin_file"]
         if not state.pin:
             errors.append(f"{name}: no pin found in {pin_file}.")
         elif state.pin_tag != state.tag:
             errors.append(
                 f"{name}: {pin_file} pins {state.pin} but {WORKFLOW} publishes "
-                f"{tag_env}={state.tag}. Make them match."
+                f"the tag {state.tag}. Make them match."
             )
         before = base.get(name)
         if name not in changed or before is None:
             continue
         if state.tag == before.tag:
             errors.append(
-                f"{name}: its build inputs changed but {tag_env} is still {state.tag} in {WORKFLOW}. "
-                "Bump it so the change is published under a new tag."
+                f"{name}: its build inputs changed but its tag is still {state.tag} in {WORKFLOW}. "
+                "Bump its version, or its -r<n> revision if it has one and its upstream did not change."
             )
         if state.pin == before.pin:
             errors.append(

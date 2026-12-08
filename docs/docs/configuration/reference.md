@@ -161,11 +161,11 @@ Default: a single validator.
 
 ### `setup_images`
 
-| Field                      | Type   | Default                                                 | Description                                 |
-| -------------------------- | ------ | ------------------------------------------------------- | ------------------------------------------- |
-| contract_deployer          | string | ghcr.io/0xpolygon/pos-contract-deployer:0.0.8           | Image used to deploy MATIC contracts to L1  |
-| el_genesis_builder         | string | ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2        | Image used to create the L2 EL genesis file |
-| validator_config_generator | string | ghcr.io/0xpolygon/pos-validator-config-generator:0.14.2 | Image used to generate validator configs    |
+| Field                      | Type   | Default                                                    | Description                                 |
+| -------------------------- | ------ | ---------------------------------------------------------- | ------------------------------------------- |
+| contract_deployer          | string | ghcr.io/0xpolygon/pos-contract-deployer:0.0.8              | Image used to deploy MATIC contracts to L1  |
+| el_genesis_builder         | string | ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r1        | Image used to create the L2 EL genesis file |
+| validator_config_generator | string | ghcr.io/0xpolygon/pos-validator-config-generator:0.14.2-r1 | Image used to generate validator configs    |
 
 ### `network_params`
 

@@ -8,12 +8,18 @@ WORKFLOW = """
 env:
   POS_SOLC_VERSION: 0.0.1
   GENESIS_CONTRACTS_COMMIT_SHA: 5c006e2
+  EL_GENESIS_BUILDER_REVISION: 1
   POS_CONTRACT_DEPLOYER_VERSION: 0.0.8
   POS_CONTRACTS_COMMIT_SHA: d96d5929
   HEIMDALL_V2_VERSION: 0.14.2
+  VALIDATOR_CONFIG_GENERATOR_REVISION: 1
 jobs:
   publish-pos-solc:
     steps:
+      - uses: docker/metadata-action@sha
+        with:
+          tags: |
+            type=raw,value=${{ env.POS_SOLC_VERSION }}
       - uses: docker/build-push-action@sha
         with:
           context: docker
@@ -21,6 +27,10 @@ jobs:
   publish-pos-el-genesis-builder:
     steps:
       - uses: actions/checkout@v7
+      - uses: docker/metadata-action@sha
+        with:
+          tags: |
+            type=raw,value=${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}-r${{ env.EL_GENESIS_BUILDER_REVISION }}
       - uses: docker/build-push-action@sha
         with:
           context: docker
@@ -29,6 +39,10 @@ jobs:
             GENESIS_CONTRACTS_TAG_OR_COMMIT_SHA=${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}
   publish-pos-contract-deployer:
     steps:
+      - uses: docker/metadata-action@sha
+        with:
+          tags: |
+            type=raw,value=${{ env.POS_CONTRACT_DEPLOYER_VERSION }}
       - uses: docker/build-push-action@sha
         with:
           context: .
@@ -37,6 +51,10 @@ jobs:
             POS_CONTRACTS_TAG_OR_COMMIT_SHA=${{ env.POS_CONTRACTS_COMMIT_SHA }}
   publish-pos-validator-config-generator:
     steps:
+      - uses: docker/metadata-action@sha
+        with:
+          tags: |
+            type=raw,value=${{ env.HEIMDALL_V2_VERSION }}-r${{ env.VALIDATOR_CONFIG_GENERATOR_REVISION }}
       - uses: docker/build-push-action@sha
         with:
           context: docker
@@ -48,8 +66,8 @@ jobs:
 CONSTANTS = """
 IMAGES = {
     "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.8",
-    "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2",
-    "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.2",
+    "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r1",
+    "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.2-r1",
 }
 """
 
@@ -84,6 +102,7 @@ class LoadStateTest(unittest.TestCase):
         state = repo()
         self.assertEqual(state["pos-solc"].pin, "ghcr.io/0xpolygon/pos-solc:0.0.1")
         self.assertEqual(state["pos-solc"].tag, "0.0.1")
+        self.assertEqual(state["pos-el-genesis-builder"].tag, "5c006e2-r1")
         self.assertEqual(state["pos-contract-deployer"].pin_tag, "0.0.8")
         self.assertEqual(
             state["pos-el-genesis-builder"].build_args,
@@ -134,7 +153,7 @@ class CheckErrorsTest(unittest.TestCase):
         head = repo(**{"docker/pos-validator-config-generator.Dockerfile": "FROM alpine:3.24\n"})
         errors = self.check(head)
         self.assertEqual(len(errors), 2)
-        self.assertIn("HEIMDALL_V2_VERSION is still 0.14.2", errors[0])
+        self.assertIn("its tag is still 0.14.2-r1", errors[0])
         self.assertIn("src/config/constants.star still pins", errors[1])
 
     def test_dockerfile_change_with_bump_passes(self):
@@ -145,6 +164,14 @@ class CheckErrorsTest(unittest.TestCase):
         })
         self.assertEqual(self.check(head), [])
 
+    def test_dockerfile_change_with_revision_bump_passes(self):
+        head = repo(**{
+            "docker/pos-validator-config-generator.Dockerfile": "FROM alpine:3.24\n",
+            images.WORKFLOW: bump(WORKFLOW, "VALIDATOR_CONFIG_GENERATOR_REVISION: 1", "VALIDATOR_CONFIG_GENERATOR_REVISION: 2"),
+            images.CONSTANTS: bump(CONSTANTS, "pos-validator-config-generator:0.14.2-r1", "pos-validator-config-generator:0.14.2-r2"),
+        })
+        self.assertEqual(self.check(head), [])
+
     def test_bump_in_one_place_only_fails(self):
         head = repo(**{
             "docker/pos-contract-deployer.Dockerfile": DEPLOYER + "RUN true\n",
@@ -152,7 +179,7 @@ class CheckErrorsTest(unittest.TestCase):
         })
         errors = self.check(head)
         self.assertEqual(len(errors), 2)
-        self.assertIn("publishes POS_CONTRACT_DEPLOYER_VERSION=0.0.9. Make them match", errors[0])
+        self.assertIn("publishes the tag 0.0.9. Make them match", errors[0])
         self.assertIn("still pins ghcr.io/0xpolygon/pos-contract-deployer:0.0.8", errors[1])
 
     def test_solc_bump_requires_a_genesis_builder_bump(self):

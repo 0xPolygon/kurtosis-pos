@@ -66,11 +66,17 @@ env:
   # genesis-contracts - 2026-11-13
   GENESIS_CONTRACTS_BRANCH: master
   GENESIS_CONTRACTS_COMMIT_SHA: 5c006e2
+  # Tag suffix -r<n>: bump it when the image changes but the genesis-contracts commit does
+  # not (e.g. a base image bump), and reset it to 1 when the commit changes.
+  EL_GENESIS_BUILDER_REVISION: 1
 
   # pos-validator-config-generator settings
   VALIDATOR_CONFIG_IMAGE_NAME: 0xPolygon/pos-validator-config-generator
   HEIMDALL_V2_VERSION: 0.14.2
   POLYGON_CLI_VERSION: v0.1.111
+  # Tag suffix -r<n>: bump it when the image changes but HEIMDALL_V2_VERSION does not
+  # (e.g. a base image or polycli bump), and reset it to 1 when HEIMDALL_V2_VERSION changes.
+  VALIDATOR_CONFIG_GENERATOR_REVISION: 1
 
 jobs:
   # List the images whose pinned tag is not in GHCR yet, as a JSON array.
@@ -261,15 +267,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Tag images with the specific genesis-contracts commit SHA for version control.
-      # This ensures reproducible builds tied to a specific contracts version.
+      # Tag images with the genesis-contracts commit SHA and an image revision, so a
+      # rebuild of the same commit gets a new tag.
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.EL_GENESIS_BUILDER_IMAGE_NAME }}
           tags: |
-            type=raw,value=${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}
+            type=raw,value=${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}-r${{ env.EL_GENESIS_BUILDER_REVISION }}
 
       - name: Build and push docker image
         id: push
@@ -318,15 +324,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Tag images with the Heimdall v2 version for version control.
-      # This ensures reproducible builds tied to a specific Heimdall version.
+      # Tag images with the Heimdall v2 version and an image revision, so a rebuild of the
+      # same version gets a new tag.
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.VALIDATOR_CONFIG_IMAGE_NAME }}
           tags: |
-            type=raw,value=${{ env.HEIMDALL_V2_VERSION }}
+            type=raw,value=${{ env.HEIMDALL_V2_VERSION }}-r${{ env.VALIDATOR_CONFIG_GENERATOR_REVISION }}
 
       - name: Build and push docker image
         id: push

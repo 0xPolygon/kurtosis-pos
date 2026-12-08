@@ -95,16 +95,20 @@ REPO_URL = "https://github.com/0xPolygon/kurtosis-pos"
 # Images published to a container registry rather than released on GitHub: the
 # pos-* ones are built from docker/<name>.Dockerfile in this repo and published
 # to GHCR by publish-images.yaml, toolbox lives on Artifact Registry. "Latest"
-# is the highest tag in the registry among the tags matching the pattern.
+# is the highest tag in the registry among the tags matching the pattern. An image
+# revision suffix (`-r<n>`, see IMAGE_REVISION) is ignored when comparing versions.
 BUILT_IMAGES = {
     "pos_contract_deployer_image": ("pos-contract-deployer", r"\d+\.\d+\.\d+"),
     # Tagged with the genesis-contracts commit sha.
-    "pos_el_genesis_builder_image": ("pos-el-genesis-builder", r"[0-9a-f]{7,40}"),
-    "pos_validator_config_generator_image": ("pos-validator-config-generator", r"\d+\.\d+\.\d+"),
+    "pos_el_genesis_builder_image": ("pos-el-genesis-builder", r"[0-9a-f]{7,40}(-r\d+)?"),
+    "pos_validator_config_generator_image": ("pos-validator-config-generator", r"\d+\.\d+\.\d+(-r\d+)?"),
     "toolbox_image": ("toolbox", r"\d+\.\d+\.\d+"),
     # Commit sha tags cannot be ordered: the latest is the last one uploaded.
     "ethstats_server_image": ("ethstats-server", r"[0-9a-f]{7,40}"),
 }
+
+# Suffix of a rebuild of the same upstream version (publish-images.yaml, `*_REVISION`).
+IMAGE_REVISION = re.compile(r"-r\d+$")
 
 # Built images tagged with the commit sha of an upstream repo. Shas cannot be
 # ordered from a registry, so "latest" is the HEAD of that repo's default branch:
@@ -189,12 +193,13 @@ class VersionMatrixExtractor:
             if key in BUILT_IMAGES:
                 name, tag_pattern = BUILT_IMAGES[key]
                 version = self._version_from_image(image)
+                upstream_version = IMAGE_REVISION.sub("", version)
                 upstream = UPSTREAM_TAGGED_IMAGES.get(key)
                 if upstream:
                     head_sha, _ = self._get_head_version(upstream)
-                    latest_version = head_sha[:len(version)] if head_sha else None
+                    latest_version = head_sha[:len(upstream_version)] if head_sha else None
                 else:
-                    latest_version = self._get_latest_registry_tag(image, tag_pattern, version)
+                    latest_version = self._get_latest_registry_tag(image, tag_pattern)
                 on_ghcr = image.split("/", 1)[0] == "ghcr.io"
                 dockerfile = self.repo_root / "docker" / f"{name}.Dockerfile"
                 components[name] = ComponentVersion(
@@ -207,7 +212,7 @@ class VersionMatrixExtractor:
                                                if upstream and latest_version else
                                                f"{REPO_URL}/pkgs/container/{name}"
                                                if on_ghcr and latest_version else None),
-                    status=self._determine_built_status(version, latest_version),
+                    status=self._determine_built_status(upstream_version, latest_version),
                     core=key in CORE_IMAGES,
                 )
                 continue
@@ -306,11 +311,9 @@ class VersionMatrixExtractor:
         return tag.lstrip("v")
 
     @staticmethod
-    def _get_latest_registry_tag(image: str, tag_pattern: str, current: Optional[str] = None) -> Optional[str]:
+    def _get_latest_registry_tag(image: str, tag_pattern: str) -> Optional[str]:
         """Highest tag matching tag_pattern of a public image, read anonymously
-        from its registry (Docker Registry v2 API). Revision tags (`<sha>-r<n>`)
-        are only compared with tags of the sha of `current`: the revision starts
-        again at r1 for each sha."""
+        from its registry (Docker Registry v2 API), without its revision suffix."""
         host, _, rest = image.partition("/")
         repository = rest.rsplit(":", 1)[0]
         headers = {}
@@ -326,12 +329,6 @@ class VersionMatrixExtractor:
         tags = [t for t in response.json().get("tags") or [] if re.fullmatch(tag_pattern, t)]
         if not tags:
             return None
-        if "-r" in tags[0]:
-            if not current or "-r" not in current:
-                return None
-            sha = current.rpartition("-r")[0]
-            same_sha = [t for t in tags if t.rpartition("-r")[0] == sha]
-            return max(same_sha, key=lambda t: int(t.rpartition("-r")[2])) if same_sha else None
         if re.fullmatch(r"[0-9a-f]{7,40}", tags[0]):
             # Artifact Registry lists the upload time of each manifest next to its tags;
             # without it the newest tag cannot be told, so report nothing.
@@ -341,17 +338,12 @@ class VersionMatrixExtractor:
             if not uploaded:
                 return None
             return max(tags, key=lambda t: uploaded.get(t, 0))
-        return max(tags, key=lambda t: VersionMatrixExtractor._version_key(t))
+        return IMAGE_REVISION.sub("", max(tags, key=lambda t: VersionMatrixExtractor._version_key(t)))
 
     def _determine_built_status(self, version: str, latest_version: Optional[str]) -> Optional[str]:
         """Compare a built image's tag against the latest tag published to GHCR."""
         if re.fullmatch(r"[0-9a-f]{7,40}", version) and latest_version:
             return STATUS_MATCHES if version == latest_version else STATUS_BEHIND
-        if "-r" in version and latest_version:
-            if version == latest_version:
-                return STATUS_MATCHES
-            ours, theirs = (int(v.rpartition("-r")[2]) for v in (version, latest_version))
-            return STATUS_NEWER if ours > theirs else STATUS_BEHIND
         return self._determine_status(version, latest_version)
 
     def _determine_status(self, version: Optional[str],
