@@ -146,8 +146,11 @@ runs:
         echo "Saving all images to cache directory..."
         mkdir -p "$CACHE_FOLDER"
 
-        # Save all images on the host (excluding dangling images)
-        for image in $(docker images --format "{{.Repository}}:{{.Tag}}" | grep -v "<none>"); do
+        # Save all images on the host (excluding dangling images). Leave out the setup
+        # images: one built by build-images.yaml but never published would otherwise hide
+        # the missing tag from later runs.
+        for image in $(docker images --format "{{.Repository}}:{{.Tag}}" | grep -v "<none>" \
+          | grep -Ev "^ghcr.io/0xpolygon/pos-(contract-deployer|solc|el-genesis-builder|validator-config-generator):"); do
           {
             name=$(echo "$image" | sed 's/[\/:]/_/g')
             docker save "$image" -o "$CACHE_FOLDER/${name}.tar"

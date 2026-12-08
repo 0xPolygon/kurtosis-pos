@@ -58,6 +58,7 @@ class ImageState:
     """One image as defined at a given commit."""
 
     pin: str  # Reference the package runs, e.g. ghcr.io/0xpolygon/pos-solc:0.0.1.
+    repository: str  # Repository publish-images.yaml publishes to, lowercased like the pins.
     tag: str  # Tag publish-images.yaml publishes.
     context: str
     file: str
@@ -65,8 +66,8 @@ class ImageState:
     dockerfile: str
 
     @property
-    def pin_tag(self) -> str:
-        return self.pin.rsplit(":", 1)[-1]
+    def published(self) -> str:
+        return f"{self.repository}:{self.tag}"
 
 
 def load_state(read) -> dict:
@@ -90,10 +91,12 @@ def load_state(read) -> dict:
             if line.strip():
                 key, value = line.strip().split("=", 1)
                 build_args[key] = resolve(value)
+        meta = step_with("docker/metadata-action")
         match = re.search(image["pin_pattern"], read(image["pin_file"]) or "")
         states[name] = ImageState(
             pin=match.group(1) if match else "",
-            tag=RAW_TAG.search(resolve(step_with("docker/metadata-action")["tags"])).group(1),
+            repository=resolve(meta["images"]).lower(),
+            tag=RAW_TAG.search(resolve(meta["tags"])).group(1),
             context=build["context"],
             file=build["file"],
             build_args=build_args,
@@ -103,15 +106,21 @@ def load_state(read) -> dict:
 
 
 def local_sources(state: ImageState) -> list:
-    """Repo paths the Dockerfile copies from the build context."""
+    """Repo paths the Dockerfile copies from the build context.
+
+    Raise on a COPY or ADD form it cannot parse (JSON form, heredoc) rather than miss a
+    copied file whose change would then not require a tag bump.
+    """
     sources = []
-    for line in state.dockerfile.splitlines():
+    for line in re.sub(r"\\[ \t]*\n", " ", state.dockerfile).splitlines():
         words = line.split()
-        if len(words) < 3 or words[0].upper() not in ("COPY", "ADD"):
+        if not words or words[0].upper() not in ("COPY", "ADD"):
             continue
         if any(w.startswith("--from=") for w in words):
             continue
         paths = [w for w in words[1:] if not w.startswith("--")]
+        if len(paths) < 2 or any(p.startswith(("[", "<<")) for p in paths):
+            raise ValueError(f"{state.file}: unsupported {words[0]} form, use COPY <src>... <dest>: {line.strip()}")
         sources += [str(Path(state.context) / p) for p in paths[:-1]]
     return sources
 
@@ -146,10 +155,10 @@ def check_errors(base: dict, head: dict, changed: list) -> list:
         pin_file = IMAGES[name]["pin_file"]
         if not state.pin:
             errors.append(f"{name}: no pin found in {pin_file}.")
-        elif state.pin_tag != state.tag:
+        elif state.pin != state.published:
             errors.append(
                 f"{name}: {pin_file} pins {state.pin} but {WORKFLOW} publishes "
-                f"the tag {state.tag}. Make them match."
+                f"{state.published}. Make them match."
             )
         before = base.get(name)
         if name not in changed or before is None:
@@ -201,7 +210,11 @@ def main() -> int:
     elif args.command == "check":
         base = load_state(read_at(args.base))
         changed_paths = git("diff", "--name-only", args.base).split()
-        changed = changed_images(base, head, changed_paths)
+        try:
+            changed = changed_images(base, head, changed_paths)
+        except ValueError as error:
+            print(f"::error::{error}", file=sys.stderr)
+            return 1
         errors = check_errors(base, head, changed)
         for error in errors:
             print(f"::error::{error}", file=sys.stderr)

@@ -6,6 +6,7 @@ import images
 
 WORKFLOW = """
 env:
+  REGISTRY: ghcr.io
   POS_SOLC_VERSION: 0.0.1
   GENESIS_CONTRACTS_COMMIT_SHA: 5c006e2
   EL_GENESIS_BUILDER_REVISION: 1
@@ -18,6 +19,7 @@ jobs:
     steps:
       - uses: docker/metadata-action@sha
         with:
+          images: ${{ env.REGISTRY }}/0xPolygon/pos-solc
           tags: |
             type=raw,value=${{ env.POS_SOLC_VERSION }}
       - uses: docker/build-push-action@sha
@@ -29,6 +31,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: docker/metadata-action@sha
         with:
+          images: ${{ env.REGISTRY }}/0xPolygon/pos-el-genesis-builder
           tags: |
             type=raw,value=${{ env.GENESIS_CONTRACTS_COMMIT_SHA }}-r${{ env.EL_GENESIS_BUILDER_REVISION }}
       - uses: docker/build-push-action@sha
@@ -41,6 +44,7 @@ jobs:
     steps:
       - uses: docker/metadata-action@sha
         with:
+          images: ${{ env.REGISTRY }}/0xPolygon/pos-contract-deployer
           tags: |
             type=raw,value=${{ env.POS_CONTRACT_DEPLOYER_VERSION }}
       - uses: docker/build-push-action@sha
@@ -53,6 +57,7 @@ jobs:
     steps:
       - uses: docker/metadata-action@sha
         with:
+          images: ${{ env.REGISTRY }}/0xPolygon/pos-validator-config-generator
           tags: |
             type=raw,value=${{ env.HEIMDALL_V2_VERSION }}-r${{ env.VALIDATOR_CONFIG_GENERATOR_REVISION }}
       - uses: docker/build-push-action@sha
@@ -103,7 +108,7 @@ class LoadStateTest(unittest.TestCase):
         self.assertEqual(state["pos-solc"].pin, "ghcr.io/0xpolygon/pos-solc:0.0.1")
         self.assertEqual(state["pos-solc"].tag, "0.0.1")
         self.assertEqual(state["pos-el-genesis-builder"].tag, "5c006e2-r1")
-        self.assertEqual(state["pos-contract-deployer"].pin_tag, "0.0.8")
+        self.assertEqual(state["pos-contract-deployer"].repository, "ghcr.io/0xpolygon/pos-contract-deployer")
         self.assertEqual(
             state["pos-el-genesis-builder"].build_args,
             {"GENESIS_CONTRACTS_TAG_OR_COMMIT_SHA": "5c006e2"},
@@ -115,6 +120,16 @@ class LoadStateTest(unittest.TestCase):
             images.local_sources(repo()["pos-contract-deployer"]),
             ["static_files/contracts/l1/scripts/deploy.s.sol"],
         )
+
+
+    def test_local_sources_join_continuation_lines(self):
+        head = repo(**{"docker/pos-contract-deployer.Dockerfile": "FROM node:26\nCOPY --chmod=755 \\\n  a.sh \\\n  b.sh /opt/\n"})
+        self.assertEqual(images.local_sources(head["pos-contract-deployer"]), ["a.sh", "b.sh"])
+
+    def test_local_sources_reject_json_form(self):
+        head = repo(**{"docker/pos-contract-deployer.Dockerfile": 'FROM node:26\nCOPY ["a.sh", "/opt/"]\n'})
+        with self.assertRaisesRegex(ValueError, "unsupported COPY form"):
+            images.local_sources(head["pos-contract-deployer"])
 
 
 class ChangedImagesTest(unittest.TestCase):
@@ -179,8 +194,18 @@ class CheckErrorsTest(unittest.TestCase):
         })
         errors = self.check(head)
         self.assertEqual(len(errors), 2)
-        self.assertIn("publishes the tag 0.0.9. Make them match", errors[0])
+        self.assertIn("publishes ghcr.io/0xpolygon/pos-contract-deployer:0.0.9. Make them match", errors[0])
         self.assertIn("still pins ghcr.io/0xpolygon/pos-contract-deployer:0.0.8", errors[1])
+
+    def test_pin_with_the_wrong_repository_fails(self):
+        head = repo(**{
+            "docker/pos-contract-deployer.Dockerfile": DEPLOYER + "RUN true\n",
+            images.WORKFLOW: bump(WORKFLOW, "POS_CONTRACT_DEPLOYER_VERSION: 0.0.8", "POS_CONTRACT_DEPLOYER_VERSION: 0.0.9"),
+            images.CONSTANTS: bump(CONSTANTS, "0xpolygon/pos-contract-deployer:0.0.8", "0xpolygon/pos-contract-deploy:0.0.9"),
+        })
+        errors = self.check(head)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("publishes ghcr.io/0xpolygon/pos-contract-deployer:0.0.9", errors[0])
 
     def test_solc_bump_requires_a_genesis_builder_bump(self):
         head = repo(**{
