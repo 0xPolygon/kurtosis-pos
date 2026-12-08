@@ -181,7 +181,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: inputs.local-images != ''
         with:
-          pattern: setup-image-${{ inputs.local-images }}
+          name: setup-image-${{ inputs.local-images }}
           path: ${{ runner.temp }}/local-images
 
       - name: Load the local images
@@ -190,7 +190,7 @@ jobs:
           LOCAL_IMAGES: ${{ inputs.local-images }}
         run: |
           for image in ${LOCAL_IMAGES}; do
-            docker load --input "${RUNNER_TEMP}/local-images/setup-image-${image}/${image}.tar"
+            docker load --input "${RUNNER_TEMP}/local-images/${image}.tar"
           done
           rm -rf "${RUNNER_TEMP}/local-images"
 
