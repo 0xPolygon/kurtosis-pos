@@ -1,6 +1,6 @@
 ---
 name: kurtosis-pos-interact
-description: Interact with a running Polygon PoS devnet. Covers enclave inspection, service logs and shells, port access, cast chain interaction, monitoring health checks, observability stack, and EIP-2935 verification.
+description: Interact with a running Polygon PoS devnet. Covers enclave inspection, service logs and shells, port access, cast chain interaction, monitoring health checks, and the observability stack.
 allowed-tools: Bash, Read, Glob, Grep
 compatibility: Requires a running kurtosis-pos enclave.
 ---

@@ -263,6 +263,7 @@ jobs:
     if: always()
     permissions: {}
     needs:
+      - changes
       - snapshot
     steps:
       - name: Fail if a job failed or was cancelled

@@ -398,6 +398,8 @@ jobs:
     runs-on: ubuntu-latest
     if: always()
     needs:
+      - changes
+      - list-ymls
       - run-without-args
       - run-with-args
       - test-e2e
@@ -420,6 +422,8 @@ jobs:
     runs-on: ubuntu-latest
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     needs:
+      - changes
+      - list-ymls
       - run-without-args
       - run-with-args
       - test-e2e
@@ -476,6 +480,8 @@ jobs:
     if: always()
     permissions: {}
     needs:
+      - changes
+      - list-ymls
       - run-without-args
       - run-with-args
       - test-e2e
