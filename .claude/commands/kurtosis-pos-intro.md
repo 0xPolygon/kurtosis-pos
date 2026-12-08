@@ -62,8 +62,8 @@ static_files/                    # Templates, genesis configs, CL validator keys
   scripts/container-proc-manager.sh  # Process wrapper for graceful node shutdown
 docker/                          # Dockerfiles for the three setup images
 scripts/snapshot/                # Snapshot / restore devnets
+scripts/devnet-monitor/          # Go health-check binary (blocks, checkpoints, milestones, spans)
 docs/                            # Docusaurus documentation site
-tools/devnet-monitor/            # Go health-check binary (blocks, checkpoints, milestones, spans)
 .github/
   configs/                       # Ready-made YAML args files for CI and manual runs
   actions/monitor/               # Composite action that builds + runs devnet-monitor
@@ -105,11 +105,11 @@ kurtosis-test .
 # 5. Deploy and verify devnet health
 kurtosis run --enclave pos .
 kurtosis enclave inspect pos
-tools/devnet-monitor/devnet-monitor bor --enclave pos         # EL blocks progressing
-tools/devnet-monitor/devnet-monitor heimdall --enclave pos    # CL blocks progressing
-tools/devnet-monitor/devnet-monitor spans --enclave pos       # span production
-tools/devnet-monitor/devnet-monitor milestones --enclave pos  # milestone production
-tools/devnet-monitor/devnet-monitor checkpoints --enclave pos # checkpoint committed
+scripts/devnet-monitor/devnet-monitor bor --enclave pos         # EL blocks progressing
+scripts/devnet-monitor/devnet-monitor heimdall --enclave pos    # CL blocks progressing
+scripts/devnet-monitor/devnet-monitor spans --enclave pos       # span production
+scripts/devnet-monitor/devnet-monitor milestones --enclave pos  # milestone production
+scripts/devnet-monitor/devnet-monitor checkpoints --enclave pos # checkpoint committed
 
 # 6. Tear down
 kurtosis enclave rm --force pos

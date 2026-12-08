@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/discover"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/discover"
 )
 
 // fakeCometBFT serves /status with a sequence of latest_block_height responses.
