@@ -61,7 +61,7 @@ Pre-funded accounts: `src/prefunded_accounts/accounts.star`.
 | Task                      | File                                                                                                     |
 | ------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Add/change a config param | `src/config/input_parser.star` → `src/config/sanity_check.star` → `docs/docs/configuration/reference.md` |
-| Bump an image tag         | `src/config/constants.star` → `publish-images.yaml` (setup images only)                                  |
+| Bump an image tag         | `src/config/constants.star` → the image's `docker/*.Dockerfile` ARGs (setup images only)                 |
 | Add an optional service   | `src/additional_services/<name>.star` → `src/additional_services/launcher.star`                          |
 | Change node startup       | `src/el_cl_launcher.star`                                                                                |
 

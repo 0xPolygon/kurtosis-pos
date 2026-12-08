@@ -78,7 +78,7 @@ docs/                            # Docusaurus documentation site
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Add a new config parameter | `input_parser.star` (default + parsing) → `sanity_check.star` (validation) → `docs/docs/configuration/reference.md` |
 | Add a new optional service | `additional_services/<name>.star` → `additional_services/launcher.star` → `constants.star` (`ADDITIONAL_SERVICES`)  |
-| Change a client image tag  | `constants.star` (`IMAGES`) → `publish-images.yaml` (if it's a setup image)                                         |
+| Change a client image tag  | `constants.star` (`IMAGES`) → the image's `docker/*.Dockerfile` ARGs (if it's a setup image)                        |
 | Add a new EL/CL client     | `src/el/<client>/launcher.star` + `context.star` → `el/launcher.star` (`LAUNCHERS` dict + `EL_TYPE` enum)           |
 | Add a new hard fork        | `constants.star` (`EL_HARD_FORK_BLOCKS`) → `input_parser.star` → `sanity_check.star`                                |
 | Update docs                | `docs/docs/configuration/reference.md` (params), `docs/docs/guides/` (workflows)                                    |

@@ -421,8 +421,12 @@ def _validate_participant(p):
 
 
 def _validate_validator_config_generator_image(plan, image, heimdall_v2_image):
-    # The generator image is tagged without the "v" prefix used by heimdall-v2 (0.14.2 vs v0.14.2).
+    # The generator image is tagged without the "v" prefix used by heimdall-v2 (0.14.2 vs v0.14.2),
+    # and with an optional revision suffix when only the image changes (0.14.2-r1).
     validator_config_generator_tag = image.split(":")[1].lstrip("v")
+    base, sep, revision = validator_config_generator_tag.rpartition("-r")
+    if sep and revision.isdigit():
+        validator_config_generator_tag = base
     heimdall_v2_tag = heimdall_v2_image.split(":")[1].lstrip("v")
     if validator_config_generator_tag != heimdall_v2_tag:
         plan.print(

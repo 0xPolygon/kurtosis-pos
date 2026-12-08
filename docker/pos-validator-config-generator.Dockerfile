@@ -1,4 +1,8 @@
 ARG HEIMDALL_V2_VERSION="0.14.2"
+# Tag of the image: <HEIMDALL_V2_VERSION>-r<IMAGE_REVISION>. Bump the revision when the image
+# changes but the Heimdall v2 version does not (e.g. a base image or polycli bump), and reset it
+# to 1 when the version changes.
+ARG IMAGE_REVISION="1"
 FROM ghcr.io/0xpolygon/heimdall-v2:v${HEIMDALL_V2_VERSION} AS heimdall-v2
 
 
@@ -6,7 +10,7 @@ FROM golang:1.27.3-alpine AS polycli-builder
 LABEL description="Polycli builder image"
 LABEL author="devtools@polygon.technology"
 
-ARG POLYGON_CLI_VERSION="v0.1.124"
+ARG POLYGON_CLI_VERSION="v0.1.128"
 WORKDIR /opt/polygon-cli
 RUN apk add --no-cache git build-base \
   && git clone --branch "${POLYGON_CLI_VERSION}" https://github.com/0xPolygon/polygon-cli.git . \
