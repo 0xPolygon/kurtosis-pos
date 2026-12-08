@@ -141,7 +141,7 @@ Or use a sequential ID when orchestrating a batch: `pos-agent-1`, `pos-agent-2`,
 
 ## Investigation loop
 
-```
+```text
 deploy → health check → probe scenario → observe → document finding → create POC → tear down
 ```
 
@@ -229,69 +229,69 @@ Note: `tc netem` requires the `iproute2` package and kernel `netem` module. `ipt
 
 Focus: state consistency, liveness, and recovery under stress.
 
-| Scenario | How to trigger |
-|---|---|
-| Validator restart mid-sprint | Stop both EL and CL: `kurtosis service stop $ENCLAVE l2-el-0-bor-heimdall-v2-validator` + `kurtosis service stop $ENCLAVE l2-cl-0-heimdall-v2-bor-validator`, then restart both |
-| Rolling restart (one at a time) | Stop/start each validator pair in sequence, waiting for recovery between each |
-| All validators restart simultaneously | Stop all `l2-el-*` and `l2-cl-*` services at once, then restart all |
-| Validator rejoin after extended downtime | Stop a validator for several spans (>128 blocks), then restart and observe resync |
-| L1 EL (geth) unreachable | `kurtosis service stop $ENCLAVE el-1-geth-lighthouse` |
-| L1 CL (lighthouse) unreachable | `kurtosis service stop $ENCLAVE cl-1-lighthouse-geth` |
-| RabbitMQ crash | `kurtosis service stop $ENCLAVE l2-cl-0-rabbitmq` — observe bor/heimdall coordination breakdown |
-| Steady tx load (L1+L2) | Deploy with `tx_spammer` at startup — sends 100 requests at 50 req/s every 10s on both L1 and L2 |
-| Steady bridge load | Deploy with `bridge_spammer` at startup — bridges 1 MATIC/POL + 1 ERC20 from L1 to L2 every ~5s |
-| Checkpoint timeout | Stop all heimdall validators, observe bor behavior |
-| High latency between validators | Inject 500ms+ latency on validator containers via `tc netem delay` (see network degradation note above) |
-| Packet loss between validators | Inject 10–30% packet loss on validator containers via `tc netem loss` |
-| Network partition (drop peer traffic) | Drop traffic to a specific peer IP via `iptables -A OUTPUT -d <peer-ip> -j DROP` inside a validator container |
-| CPU-starved heimdall | `docker update --cpus 0.1` on heimdall containers; observe checkpoint and milestone delays |
-| Memory-pressured bor | `docker update --memory 256m` on a bor container; observe mempool and block production under pressure |
-| Sprint boundary behavior | Monitor block production at every multiple of 16 blocks (devnet sprint; mainnet is also 16 but verify via `EL_SPRINT_DURATION` in `src/config/constants.star`) |
-| Span transition | Monitor validator producer rotation at every multiple of 128 blocks (devnet span = 8 sprints × 16; mainnet span is much larger — always use devnet values from `src/config/constants.star`) |
-| Heimdall state divergence | Compare `/status` across multiple heimdall validators |
+| Scenario                                 | How to trigger                                                                                                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Validator restart mid-sprint             | Stop both EL and CL: `kurtosis service stop $ENCLAVE l2-el-0-bor-heimdall-v2-validator` + `kurtosis service stop $ENCLAVE l2-cl-0-heimdall-v2-bor-validator`, then restart both             |
+| Rolling restart (one at a time)          | Stop/start each validator pair in sequence, waiting for recovery between each                                                                                                               |
+| All validators restart simultaneously    | Stop all `l2-el-*` and `l2-cl-*` services at once, then restart all                                                                                                                         |
+| Validator rejoin after extended downtime | Stop a validator for several spans (>128 blocks), then restart and observe resync                                                                                                           |
+| L1 EL (geth) unreachable                 | `kurtosis service stop $ENCLAVE el-1-geth-lighthouse`                                                                                                                                       |
+| L1 CL (lighthouse) unreachable           | `kurtosis service stop $ENCLAVE cl-1-lighthouse-geth`                                                                                                                                       |
+| RabbitMQ crash                           | `kurtosis service stop $ENCLAVE l2-cl-0-rabbitmq` — observe bor/heimdall coordination breakdown                                                                                             |
+| Steady tx load (L1+L2)                   | Deploy with `tx_spammer` at startup — sends 100 requests at 50 req/s every 10s on both L1 and L2                                                                                            |
+| Steady bridge load                       | Deploy with `bridge_spammer` at startup — bridges 1 MATIC/POL + 1 ERC20 from L1 to L2 every ~5s                                                                                             |
+| Checkpoint timeout                       | Stop all heimdall validators, observe bor behavior                                                                                                                                          |
+| High latency between validators          | Inject 500ms+ latency on validator containers via `tc netem delay` (see network degradation note above)                                                                                     |
+| Packet loss between validators           | Inject 10–30% packet loss on validator containers via `tc netem loss`                                                                                                                       |
+| Network partition (drop peer traffic)    | Drop traffic to a specific peer IP via `iptables -A OUTPUT -d <peer-ip> -j DROP` inside a validator container                                                                               |
+| CPU-starved heimdall                     | `docker update --cpus 0.1` on heimdall containers; observe checkpoint and milestone delays                                                                                                  |
+| Memory-pressured bor                     | `docker update --memory 256m` on a bor container; observe mempool and block production under pressure                                                                                       |
+| Sprint boundary behavior                 | Monitor block production at every multiple of 16 blocks (devnet sprint; mainnet is also 16 but verify via `EL_SPRINT_DURATION` in `src/config/constants.star`)                              |
+| Span transition                          | Monitor validator producer rotation at every multiple of 128 blocks (devnet span = 8 sprints × 16; mainnet span is much larger — always use devnet values from `src/config/constants.star`) |
+| Heimdall state divergence                | Compare `/status` across multiple heimdall validators                                                                                                                                       |
 
 ### Consensus & Finality
 
 Focus: block production correctness, validator coordination, and finality guarantees.
 
-| Scenario | How to trigger |
-|---|---|
-| Missed block (producer skip) | Stop only the scheduled bor producer for one sprint; observe if next producer takes over |
-| Checkpoint submission delay | Throttle heimdall via Docker CPU/memory limits (see throttling note above); observe how far bor continues without checkpoints |
-| Validator set change propagation | Add or remove a validator via contracts; observe how quickly bor picks up the new span |
-| Finality regression after L1 issue | Restart L1 mid-checkpoint; observe if heimdall resubmits or skips |
-| CometBFT consensus under validator loss | Stop validators one by one until below 2/3 threshold; observe halt behaviour |
-| Milestone stall under validator loss | Stop enough validators to break 2/3 threshold; observe milestone height freeze while Bor continues producing blocks |
-| Reorg past a milestone | Force a local reorg on a bor node (via `debug_setHead`) past a milestoned block; observe whether it is rejected |
+| Scenario                                | How to trigger                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Missed block (producer skip)            | Stop only the scheduled bor producer for one sprint; observe if next producer takes over                                      |
+| Checkpoint submission delay             | Throttle heimdall via Docker CPU/memory limits (see throttling note above); observe how far bor continues without checkpoints |
+| Validator set change propagation        | Add or remove a validator via contracts; observe how quickly bor picks up the new span                                        |
+| Finality regression after L1 issue      | Restart L1 mid-checkpoint; observe if heimdall resubmits or skips                                                             |
+| CometBFT consensus under validator loss | Stop validators one by one until below 2/3 threshold; observe halt behaviour                                                  |
+| Milestone stall under validator loss    | Stop enough validators to break 2/3 threshold; observe milestone height freeze while Bor continues producing blocks           |
+| Reorg past a milestone                  | Force a local reorg on a bor node (via `debug_setHead`) past a milestoned block; observe whether it is rejected               |
 
 ### High Availability
 
 Focus: behaviour when redundancy is reduced or lost entirely.
 
-| Scenario | How to trigger |
-|---|---|
-| Majority validator loss | Stop >50% of validators; observe whether block production halts or degrades |
-| All heimdall nodes down, bor running | Stop all `l2-cl-*` services; observe bor behaviour without consensus layer |
-| RPC node crash | Stop `l2-el-0-bor-heimdall-v2-rpc`; verify validator nodes are unaffected |
-| Heimdall API unresponsive | Stop heimdall on one node; observe whether bor falls back or stalls |
-| Full sequential restart | Stop all services top-down, restart bottom-up; verify full recovery |
+| Scenario                             | How to trigger                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------- |
+| Majority validator loss              | Stop >50% of validators; observe whether block production halts or degrades |
+| All heimdall nodes down, bor running | Stop all `l2-cl-*` services; observe bor behaviour without consensus layer  |
+| RPC node crash                       | Stop `l2-el-0-bor-heimdall-v2-rpc`; verify validator nodes are unaffected   |
+| Heimdall API unresponsive            | Stop heimdall on one node; observe whether bor falls back or stalls         |
+| Full sequential restart              | Stop all services top-down, restart bottom-up; verify full recovery         |
 
 ### EVM & Blockchain
 
 Focus: correct EVM execution, state consistency, and edge cases in block/transaction handling.
 
-| Scenario | How to trigger |
-|---|---|
-| Max gas transaction | Send a transaction consuming the full block gas limit |
-| Large calldata transaction | Send a transaction with ~128KB calldata |
-| Nonce gap | Submit a transaction with nonce+2 (skipping nonce+1); observe mempool behaviour |
-| Zero-value transaction | Send a tx with 0 value and empty calldata |
-| Contract deployment near sprint boundary | Deploy a contract in the last few blocks of a sprint |
-| State root consistency | Compare `eth_getBlockByNumber` state root across all bor nodes after same block |
-| EIP-2935 block hash history | Query `blockhash(N)` for recent blocks; verify against on-chain history contract |
-| Gas price edge cases | Submit txs with 0 gas price, max uint256 gas price, and exactly the minimum |
-| Large contract deployment | Deploy a contract near the bytecode size limit (24KB) |
-| Reorg handling | Use `debug_setHead` on one bor node to force a local reorg; observe peer reconciliation |
+| Scenario                                 | How to trigger                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| Max gas transaction                      | Send a transaction consuming the full block gas limit                                   |
+| Large calldata transaction               | Send a transaction with ~128KB calldata                                                 |
+| Nonce gap                                | Submit a transaction with nonce+2 (skipping nonce+1); observe mempool behaviour         |
+| Zero-value transaction                   | Send a tx with 0 value and empty calldata                                               |
+| Contract deployment near sprint boundary | Deploy a contract in the last few blocks of a sprint                                    |
+| State root consistency                   | Compare `eth_getBlockByNumber` state root across all bor nodes after same block         |
+| EIP-2935 block hash history              | Query `blockhash(N)` for recent blocks; verify against on-chain history contract        |
+| Gas price edge cases                     | Submit txs with 0 gas price, max uint256 gas price, and exactly the minimum             |
+| Large contract deployment                | Deploy a contract near the bytecode size limit (24KB)                                   |
+| Reorg handling                           | Use `debug_setHead` on one bor node to force a local reorg; observe peer reconciliation |
 
 ### Security
 
@@ -319,25 +319,25 @@ HEIMDALL_COMET=$(kurtosis port print $ENCLAVE l2-cl-0-heimdall-v2-bor-validator 
 RABBITMQ_MGMT=$(kurtosis port print $ENCLAVE l2-cl-0-rabbitmq management 2>/dev/null)
 ```
 
-| Scenario | How to trigger |
-|---|---|
-| Bor JSON-RPC abuse | Probe `admin_*`, `debug_*`, `txpool_*`, `personal_*` methods — check which are exposed and whether they accept unauthenticated calls |
-| Heimdall REST API abuse | Enumerate all REST endpoints (see heimdall-v2 repo); call write/state-change endpoints without auth; send malformed or oversized payloads |
-| Heimdall gRPC endpoint abuse | Probe gRPC endpoints exposed by heimdall-v2 with unexpected or replayed messages |
-| RabbitMQ management API | Check if the RabbitMQ management UI/API is exposed; attempt to publish or consume messages directly |
-| L1 reorg | Use `anvil_mine` or `debug_setHead` on geth to force a reorg; observe heimdall/bor reaction |
-| Bridge replay | Replay an already-processed L1→L2 bridge deposit transaction |
-| Bridge amount boundary | Submit bridge deposits with amount=0, amount=max uint256, and amount=uint256 overflow |
-| ERC20 approval front-running | Race an `approve` + `depositERC20` pair to observe ordering vulnerabilities |
-| Validator set manipulation | Deploy contracts with unexpected validator configuration (zero stake, duplicate address) |
-| Zero-stake validator registration | Attempt to register a validator with 0 stake via matic contracts |
-| Heimdall validator equivocation | Configure two heimdall nodes with the same validator key; observe double-sign detection |
-| Bor producer manipulation | Attempt to produce a block from a non-scheduled producer address |
-| Signer key rotation timing | Trigger a signer update during an active sprint; observe whether old or new signer is accepted |
-| Admin key operations post-deploy | Call matic contract admin functions (ownership transfer, emergency stop) after contracts are live |
-| Contract state corruption | Call matic contract functions in unexpected order or with boundary values (max validators, zero amounts) |
-| Checkpoint replay | Replay a previously submitted checkpoint to L1; observe contract handling |
-| Unauthorised stake withdrawal | Attempt to withdraw stake before unbonding period or from a non-owner address |
+| Scenario                          | How to trigger                                                                                                                            |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Bor JSON-RPC abuse                | Probe `admin_*`, `debug_*`, `txpool_*`, `personal_*` methods — check which are exposed and whether they accept unauthenticated calls      |
+| Heimdall REST API abuse           | Enumerate all REST endpoints (see heimdall-v2 repo); call write/state-change endpoints without auth; send malformed or oversized payloads |
+| Heimdall gRPC endpoint abuse      | Probe gRPC endpoints exposed by heimdall-v2 with unexpected or replayed messages                                                          |
+| RabbitMQ management API           | Check if the RabbitMQ management UI/API is exposed; attempt to publish or consume messages directly                                       |
+| L1 reorg                          | Use `anvil_mine` or `debug_setHead` on geth to force a reorg; observe heimdall/bor reaction                                               |
+| Bridge replay                     | Replay an already-processed L1→L2 bridge deposit transaction                                                                              |
+| Bridge amount boundary            | Submit bridge deposits with amount=0, amount=max uint256, and amount=uint256 overflow                                                     |
+| ERC20 approval front-running      | Race an `approve` + `depositERC20` pair to observe ordering vulnerabilities                                                               |
+| Validator set manipulation        | Deploy contracts with unexpected validator configuration (zero stake, duplicate address)                                                  |
+| Zero-stake validator registration | Attempt to register a validator with 0 stake via matic contracts                                                                          |
+| Heimdall validator equivocation   | Configure two heimdall nodes with the same validator key; observe double-sign detection                                                   |
+| Bor producer manipulation         | Attempt to produce a block from a non-scheduled producer address                                                                          |
+| Signer key rotation timing        | Trigger a signer update during an active sprint; observe whether old or new signer is accepted                                            |
+| Admin key operations post-deploy  | Call matic contract admin functions (ownership transfer, emergency stop) after contracts are live                                         |
+| Contract state corruption         | Call matic contract functions in unexpected order or with boundary values (max validators, zero amounts)                                  |
+| Checkpoint replay                 | Replay a previously submitted checkpoint to L1; observe contract handling                                                                 |
+| Unauthorised stake withdrawal     | Attempt to withdraw stake before unbonding period or from a non-owner address                                                             |
 
 ---
 
@@ -409,14 +409,14 @@ The network is degraded when any of the following stops working:
 
 Devnet block time is ~2 seconds. Use these thresholds to decide when to stop waiting and document a finding:
 
-| Signal | Wait before flagging |
-|---|---|
-| Blocks stall | 2 sprints — ~64 seconds (32 blocks) |
-| Milestone stall | 3 milestone intervals — ~90 seconds (default interval: 30s) |
-| Checkpoint stall | 1 span — ~4 minutes (128 blocks) |
-| Transaction not included | 3 blocks — ~6 seconds |
-| State sync not processed | 2 sprints after confirmed L1 deposit — ~64 seconds |
-| Validator not recovered after restart | 1 span — ~4 minutes |
+| Signal                                | Wait before flagging                                        |
+| ------------------------------------- | ----------------------------------------------------------- |
+| Blocks stall                          | 2 sprints — ~64 seconds (32 blocks)                         |
+| Milestone stall                       | 3 milestone intervals — ~90 seconds (default interval: 30s) |
+| Checkpoint stall                      | 1 span — ~4 minutes (128 blocks)                            |
+| Transaction not included              | 3 blocks — ~6 seconds                                       |
+| State sync not processed              | 2 sprints after confirmed L1 deposit — ~64 seconds          |
+| Validator not recovered after restart | 1 span — ~4 minutes                                         |
 
 ### Signal checklist
 
@@ -484,19 +484,22 @@ kurtosis service logs $ENCLAVE cl-1-lighthouse-geth > findings/$SLUG/l1-cl.log
 
 One file per finding at `findings/<YYYY-MM-DD>-<slug>.md` (repo root):
 
-```markdown
+````markdown
 # [BOR|HEIMDALL] Short title
 
 ## Summary
+
 One paragraph describing the issue and why it matters.
 
 ## Environment
-- Bor image: `0xpolygon/bor:X.Y.Z`  ← get from `src/config/constants.star` key `l2_el_bor_image`
-- Heimdall-v2 image: `0xpolygon/heimdall-v2:X.Y.Z`  ← get from `src/config/constants.star` key `l2_cl_heimdall_v2_image`
+
+- Bor image: `0xpolygon/bor:X.Y.Z` ← get from `src/config/constants.star` key `l2_el_bor_image`
+- Heimdall-v2 image: `0xpolygon/heimdall-v2:X.Y.Z` ← get from `src/config/constants.star` key `l2_cl_heimdall_v2_image`
 - Config: `<args-file used>`
 - Enclave: `<enclave name>`
 
 ## Steps to reproduce
+
 1. Deploy devnet: `kurtosis run --enclave <name> --args-file .github/configs/heimdall-v2-bor.yml .`
 2. ...
 
@@ -507,15 +510,18 @@ One paragraph describing the issue and why it matters.
     ```
 
 ## Expected behavior
+
 ...
 
 ## Actual behavior
+
 ...
 
 ## Evidence
+
 - Attach or inline relevant log snippets
 - Include block numbers, tx hashes, timestamps
-```
+````
 
 ---
 
