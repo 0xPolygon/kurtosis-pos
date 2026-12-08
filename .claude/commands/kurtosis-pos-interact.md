@@ -147,18 +147,6 @@ kurtosis port print pos panoptichain http
 
 ---
 
-## EIP-2935 verification
-
-Verifies that historical block hashes are stored in the `0x0000F9...2935` contract (activated at the Rio hard fork).
-
-```bash
-# Verify against the L2 RPC — checks the last n blocks (default: 10)
-RPC_URL=$(kurtosis port print pos l2-el-0-bor-heimdall-v2-validator rpc)
-./scripts/verify_eip2935.sh $RPC_URL 20
-```
-
----
-
 ## Reading contract addresses from artifacts
 
 Contract addresses are stored in two artifacts produced during deployment. Download them and query with `jq`.
