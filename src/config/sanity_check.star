@@ -69,6 +69,7 @@ POLYGON_POS_PARAMS = {
         "hampi_fork_block",
         "uburu_fork_block",
         "salvador_fork_block",
+        "el_genesis_overrides",
     ],
     "additional_services": [
         getattr(constants.ADDITIONAL_SERVICES, field)

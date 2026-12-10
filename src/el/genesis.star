@@ -95,6 +95,9 @@ def generate(
                 math.ether_to_wei(constants.ADMIN_BALANCE_ETH)
             ),
             "UBURU_FORK_BLOCK": str(network_params.get("uburu_fork_block")),
+            "EL_GENESIS_OVERRIDES": json.encode(
+                network_params.get("el_genesis_overrides", {})
+            ),
         },
         files={
             # Load the artefacts one by one instead of using a Directory because it is not

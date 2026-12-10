@@ -157,6 +157,9 @@ POLYGON_POS_PACKAGE_ARGS = {
         "hampi_fork_block": constants.EL_HARD_FORK_BLOCKS.get("hampi"),
         "uburu_fork_block": constants.EL_HARD_FORK_BLOCKS.get("uburu"),
         "salvador_fork_block": constants.EL_HARD_FORK_BLOCKS.get("salvador"),
+        # Deep-merged (jq `*`) into the final L2 EL genesis, e.g. to schedule a
+        # bor fork the template does not know yet or to add alloc entries.
+        "el_genesis_overrides": {},
     },
     "additional_services": [],
 }

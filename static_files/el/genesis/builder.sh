@@ -125,6 +125,12 @@ timestamp=$(printf "0x%x" "$(date +%s)")
 jq --arg t "${timestamp}" '.timestamp = $t' "${EL_GENESIS_FILE}" > tmp.json
 mv tmp.json "${EL_GENESIS_FILE}"
 
+# Deep-merge optional overrides (bor fork config, extra alloc entries).
+if [[ -n "${EL_GENESIS_OVERRIDES:-}" && "${EL_GENESIS_OVERRIDES}" != "{}" ]]; then
+  jq --argjson o "${EL_GENESIS_OVERRIDES}" '. * $o' "${EL_GENESIS_FILE}" > tmp.json
+  mv tmp.json "${EL_GENESIS_FILE}"
+fi
+
 # Verify and output the EL genesis file.
 if [[ -s "${EL_GENESIS_FILE}" ]]; then
   echo "L2 EL genesis:"
