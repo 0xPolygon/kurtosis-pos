@@ -36,11 +36,11 @@ Everything else: utility images, observability, the status checker and the seque
 | --------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------- |
 | envoy           | [1.40.2](https://github.com/envoyproxy/envoy/releases/tag/v1.40.2)            | [1.40.2](https://github.com/envoyproxy/envoy/releases/tag/v1.40.2)         | ✅ up to date |
 | ethstats-server | 9da2124                                                                       | 9da2124                                                                    | ✅ up to date |
-| grafana         | [13.3.2](https://github.com/grafana/grafana/releases/tag/v13.3.2)             | [13.3.2](https://github.com/grafana/grafana/releases/tag/v13.3.2)          | ✅ up to date |
-| nginx           | [1.31.10-alpine](https://github.com/nginx/nginx/releases/tag/release-1.31.10) | [1.31.10](https://github.com/nginx/nginx/releases/tag/release-1.31.10)     | ✅ up to date |
-| panoptichain    | [8.3.1](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.1)        | [8.3.1](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.1)     | ✅ up to date |
+| grafana         | [13.4.0](https://github.com/grafana/grafana/releases/tag/v13.4.0)             | [13.4.0](https://github.com/grafana/grafana/releases/tag/v13.4.0)          | ✅ up to date |
+| nginx           | [1.31.11-alpine](https://github.com/nginx/nginx/releases/tag/release-1.31.11) | [1.31.11](https://github.com/nginx/nginx/releases/tag/release-1.31.11)     | ✅ up to date |
+| panoptichain    | [8.3.2](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.2)        | [8.3.2](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.2)     | ✅ up to date |
 | pos-gateway     | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)         | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)      | ✅ up to date |
-| prometheus      | [3.16.0](https://github.com/prometheus/prometheus/releases/tag/v3.16.0)       | [3.16.0](https://github.com/prometheus/prometheus/releases/tag/v3.16.0)    | ✅ up to date |
+| prometheus      | [3.17.0](https://github.com/prometheus/prometheus/releases/tag/v3.17.0)       | [3.17.0](https://github.com/prometheus/prometheus/releases/tag/v3.17.0)    | ✅ up to date |
 | redpanda        | [26.2.2](https://github.com/redpanda-data/redpanda/releases/tag/v26.2.2)      | [26.2.2](https://github.com/redpanda-data/redpanda/releases/tag/v26.2.2)   | ✅ up to date |
 | sequence-store  | [0.1.0](https://github.com/0xPolygon/sequence-store/releases/tag/v0.1.0)      | [0.1.0](https://github.com/0xPolygon/sequence-store/releases/tag/v0.1.0)   | ✅ up to date |
 | status-checker  | [0.2.10](https://github.com/0xPolygon/status-checker/releases/tag/v0.2.10)    | [0.2.10](https://github.com/0xPolygon/status-checker/releases/tag/v0.2.10) | ✅ up to date |
@@ -54,7 +54,7 @@ External Kurtosis packages the package depends on. Versions are pinned in the [`
 
 | Package                                                                                    | Pinned version                                                                                                | Latest stable version                                                                                                | Status        |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------- |
-| [github.com/ethpandaops/ethereum-package](https://github.com/ethpandaops/ethereum-package) | [77cbfbb3f2c6](https://github.com/ethpandaops/ethereum-package/tree/77cbfbb3f2c6ea7642ef612b087f18673a956d68) | [HEAD (77cbfbb3f2c6)](https://github.com/ethpandaops/ethereum-package/tree/77cbfbb3f2c6ea7642ef612b087f18673a956d68) | ✅ up to date |
+| [github.com/ethpandaops/ethereum-package](https://github.com/ethpandaops/ethereum-package) | [58ea169e1146](https://github.com/ethpandaops/ethereum-package/tree/58ea169e11461dc5bfd4a91bb03dce2873e252a1) | [HEAD (58ea169e1146)](https://github.com/ethpandaops/ethereum-package/tree/58ea169e11461dc5bfd4a91bb03dce2873e252a1) | ✅ up to date |
 
 ### Additional
 
