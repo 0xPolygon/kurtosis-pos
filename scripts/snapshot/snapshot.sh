@@ -746,6 +746,9 @@ wait_for_cross_chain_drain() {
   # N+1, so a drained reading must still hold a few blocks later.
   local settle_blocks=3
   local timeout_seconds=600 previous_state="" drained_since_height=""
+  # Highest record id up to which heimdall holds every state sync. Committed
+  # records stay, so each poll only probes the ids above it.
+  local committed_state_syncs=0
   local deadline=$((SECONDS + timeout_seconds)) step=0
   while ((SECONDS < deadline)); do
     step=$((step + 1))
@@ -755,13 +758,15 @@ wait_for_cross_chain_drain() {
     l1_header_block=$(cast call --rpc-url "$l1_rpc_url" "$root_chain_proxy" "currentHeaderBlock()(uint256)" 2> /dev/null | awk 'NR==1 {print $1}' || true)
     l1_state_syncs=$(cast call --rpc-url "$l1_rpc_url" "$state_sender" "counter()(uint256)" 2> /dev/null | awk 'NR==1 {print $1}' || true)
     heimdall_acks=$(curl -sf "$cl_api_url/checkpoints/count" 2> /dev/null | jq -r '.ack_count // "0"' || true)
-    # Nothing to wait for without any state sync on L1, and heimdall may answer
-    # an error rather than 0 when it has no record.
-    if [[ "$l1_state_syncs" == "0" ]]; then
-      heimdall_state_syncs=0
-    else
-      heimdall_state_syncs=$(curl -sf "$cl_api_url/clerk/event-records/latest-id" 2> /dev/null | jq -r '.latest_record_id // "0"' || true)
-    fi
+    # Probe each record id: `/clerk/event-records/latest-id` returns L1's
+    # StateSender counter, and `/clerk/event-records/count` the highest id
+    # heimdall holds, which hides a gap below it. A missing record or a failed
+    # read stops the probe, so it can only make the drain wait longer.
+    while [[ -n "$l1_state_syncs" ]] && ((committed_state_syncs < l1_state_syncs)) &&
+      curl -sf -o /dev/null "$cl_api_url/clerk/event-records/$((committed_state_syncs + 1))" 2> /dev/null; do
+      committed_state_syncs=$((committed_state_syncs + 1))
+    done
+    heimdall_state_syncs=$committed_state_syncs
     # An empty buffer is returned as a zero-value checkpoint.
     buffered_end_block=$(curl -sf "$cl_api_url/checkpoints/buffer" 2> /dev/null | jq -r '.checkpoint.end_block // "0"' || true)
     height=$(curl -sf "$cl_api_url/cosmos/base/tendermint/v1beta1/blocks/latest" 2> /dev/null | jq -r '.block.header.height // empty' || true)
