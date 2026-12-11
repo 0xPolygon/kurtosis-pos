@@ -108,7 +108,9 @@ EL name in `L1_EL_FORKS`, or its geth column reads `—`.
 
 Every key in `IMAGES` must be listed in exactly one of two tables in
 `extract-versions.py`, otherwise the script exits non-zero and names it. That is
-deliberate: a new image should not be able to slip in untracked.
+deliberate: a new image should not be able to slip in untracked. A GitHub API
+error other than an expected missing release or ref fails the script too, so a
+rate limit never turns into `N/A` rows or a bump PR.
 
 - `COMPONENT_REPOS` — the image has an upstream GitHub repo that cuts releases.
   Maps the `IMAGES` key to `(display name, org/repo)`. The latest version is the

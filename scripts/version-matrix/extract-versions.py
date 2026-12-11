@@ -249,10 +249,12 @@ class VersionMatrixExtractor:
 
     @staticmethod
     def _version_from_image(image: str) -> str:
-        """Extract the version from a Docker image reference."""
-        if ":" not in image:
+        """Extract the version from a Docker image reference. A digest
+        (`@sha256:...`) is not a tag, so a digest-only reference reads as `latest`."""
+        name = image.split("@", 1)[0].rsplit("/", 1)[-1]
+        if ":" not in name:
             return "latest"
-        tag = image.rsplit(":", 1)[-1]
+        tag = name.rsplit(":", 1)[-1]
         if tag in ("latest", "main", "master"):
             return tag
         return tag.lstrip("v")
@@ -298,17 +300,24 @@ class VersionMatrixExtractor:
                 return version
 
         # Some repos publish prereleases as "latest", or never cut releases at
-        # all; fall back to the highest stable tag. The tags API lists tags in
-        # no version order, matching-refs returns every tag at once.
-        refs = self._github_get(f"repos/{repo}/git/matching-refs/tags/{tag_prefix}")
-        versions = [ref["ref"].removeprefix(f"refs/tags/{tag_prefix}")
-                    for ref in (refs if isinstance(refs, list) else [])]
-        versions = [v for v in versions if self._is_stable(v)]
-        if versions:
-            return max(versions, key=self._version_key)
+        # all; fall back to the highest stable tag.
+        tag = self._get_highest_stable_tag(repo, tag_prefix)
+        if tag:
+            return tag.removeprefix(tag_prefix)
 
         print(f"No stable release or tag found for {repo}.")
         return None
+
+    def _get_highest_stable_tag(self, repo: str, tag_prefix: str) -> Optional[str]:
+        """Highest stable `<prefix><version>` tag by version. The tags API sorts
+        by name, not version, so its first entry is not the newest."""
+        # This endpoint returns every matching ref at once and ignores paging.
+        refs = self._github_get(f"repos/{repo}/git/matching-refs/tags/{tag_prefix}")
+        tags = [ref["ref"].removeprefix("refs/tags/") for ref in refs or []]
+        stable = [tag for tag in tags
+                  if self._is_stable(tag.removeprefix(tag_prefix).removeprefix("v"))]
+        return max(stable, key=lambda tag: self._version_key(
+            tag.removeprefix(tag_prefix))) if stable else None
 
     @staticmethod
     def _strip_tag_prefix(tag: str, tag_prefix: str) -> str:
@@ -321,7 +330,7 @@ class VersionMatrixExtractor:
     def _get_latest_registry_tag(image: str, tag_pattern: str) -> Optional[str]:
         """Highest tag matching tag_pattern of a public image, read anonymously
         from its registry (Docker Registry v2 API), without its revision suffix."""
-        host, _, rest = image.partition("/")
+        host, _, rest = image.split("@", 1)[0].partition("/")
         repository = rest.rsplit(":", 1)[0]
         headers = {}
         if host == "ghcr.io":
@@ -497,11 +506,9 @@ class VersionMatrixExtractor:
         if release and release.get("tag_name"):
             return release["tag_name"], (release.get("published_at") or "")[:10] or None
 
-        tags = self._github_get(f"repos/{repo}/tags?per_page=1")
-        if isinstance(tags, list) and tags:
-            tag_name = tags[0].get("name")
-            if tag_name:
-                return tag_name, self._get_ref_date(repo, tag_name)
+        tag_name = self._get_highest_stable_tag(repo, "")
+        if tag_name:
+            return tag_name, self._get_ref_date(repo, tag_name)
 
         print(f"No releases or tags found for {repo}.")
         return None, None
@@ -525,7 +532,8 @@ class VersionMatrixExtractor:
         if pin[:12] == head_version[:12]:
             return STATUS_MATCHES, None
 
-        comparison = self._github_get(f"repos/{repo}/compare/{head_version}...{pin}")
+        comparison = self._github_get(f"repos/{repo}/compare/{head_version}...{pin}",
+                                      allow_missing=True)
         if comparison:
             behind_by = comparison.get("behind_by", 0)
             if behind_by > 0:
@@ -572,7 +580,8 @@ class VersionMatrixExtractor:
         # For a commit pin, ask GitHub where it sits relative to the latest
         # release. Comparing raw dates would be wrong: a commit can be authored
         # after a release was published while still being an ancestor of it.
-        comparison = self._github_get(f"repos/{repo}/compare/{latest_version}...{pin}")
+        comparison = self._github_get(f"repos/{repo}/compare/{latest_version}...{pin}",
+                                      allow_missing=True)
         if comparison:
             behind_by = comparison.get("behind_by", 0)
             ahead_by = comparison.get("ahead_by", 0)
@@ -596,24 +605,22 @@ class VersionMatrixExtractor:
 
     @staticmethod
     def _github_get(path: str, allow_missing: bool = False):
-        """GET a GitHub API path, returning parsed JSON or None.
+        """GET a GitHub API path and return its parsed JSON.
 
-        Set allow_missing for endpoints where a 404 is a legitimate answer
-        rather than a failure — a repo that has never cut a release returns 404
-        from /releases/latest, and logging that as an error is just noise.
+        Set allow_missing where a missing object is a legitimate answer: a repo
+        that has never cut a release returns 404 from /releases/latest, and a
+        ref that does not exist returns 422 from /commits/<ref>; that call then
+        returns None. Any other error raises: a rate limit or an outage read as
+        "no data" would write N/A rows, or a "behind" status, and set off a bump PR.
         """
-        try:
-            response = requests.get(
-                f"https://api.github.com/{path}", timeout=10,
-                headers={"Authorization": f'token {os.getenv("GITHUB_TOKEN")}'})
-            if response.status_code == 200:
-                return response.json()
-            if response.status_code == 404 and allow_missing:
-                return None
-            print(f"Error fetching {path}: {response.status_code}")
-        except Exception as e:
-            print(f"Error fetching {path}: {e}")
-        return None
+        response = requests.get(
+            f"https://api.github.com/{path}", timeout=10,
+            headers={"Authorization": f'token {os.getenv("GITHUB_TOKEN")}'})
+        if response.status_code in (404, 422) and allow_missing:
+            return None
+        if response.status_code != 200:
+            raise RuntimeError(f"GitHub API {path}: HTTP {response.status_code}")
+        return response.json()
 
     # --- matrix ------------------------------------------------------------
 
