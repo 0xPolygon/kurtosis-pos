@@ -133,7 +133,7 @@ CORE_IMAGES = {
 }
 
 # Components deliberately held back from the latest stable release, keyed by
-# component name. These render as "pinned" instead of "behind" so that
+# their `IMAGES` key (e.g. "l2_el_bor_image"). These render as "pinned" instead of "behind" so that
 # genuine regressions stay visible in the matrix.
 #
 # Keep every reason in the same short form: "Only supports <component> <line> so far."
@@ -282,23 +282,30 @@ class VersionMatrixExtractor:
         """
         return version if cls._is_prerelease(version) else version.partition("-")[0]
 
+    @staticmethod
+    def _is_stable(version: str) -> bool:
+        """A plain X.Y.Z: upstream suffixes (bor `-amoy`, heimdall-v2 `-pre`,
+        grafana `+security-01`) mark builds that are not the stable line."""
+        return re.fullmatch(r"\d+\.\d+\.\d+", version) is not None
+
     def _get_latest_version(self, repo: str, tag_prefix: str = "v") -> Optional[str]:
         """Fetch the latest stable release version for a repo."""
         release = self._github_get(f"repos/{repo}/releases/latest",
                                    allow_missing=True)
         if release and release.get("tag_name"):
-            tag = release["tag_name"]
-            if not self._is_prerelease(tag):
-                return self._strip_tag_prefix(tag, tag_prefix)
+            version = self._strip_tag_prefix(release["tag_name"], tag_prefix)
+            if self._is_stable(version):
+                return version
 
         # Some repos publish prereleases as "latest", or never cut releases at
-        # all; fall back to the newest stable tag.
-        tags = self._github_get(f"repos/{repo}/tags?per_page=100")
-        if isinstance(tags, list):
-            for tag in tags:
-                name = tag.get("name", "")
-                if name and not self._is_prerelease(name):
-                    return self._strip_tag_prefix(name, tag_prefix)
+        # all; fall back to the highest stable tag. The tags API lists tags in
+        # no version order, matching-refs returns every tag at once.
+        refs = self._github_get(f"repos/{repo}/git/matching-refs/tags/{tag_prefix}")
+        versions = [ref["ref"].removeprefix(f"refs/tags/{tag_prefix}")
+                    for ref in (refs if isinstance(refs, list) else [])]
+        versions = [v for v in versions if self._is_stable(v)]
+        if versions:
+            return max(versions, key=self._version_key)
 
         print(f"No stable release or tag found for {repo}.")
         return None
