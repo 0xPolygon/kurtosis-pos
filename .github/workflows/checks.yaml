@@ -44,6 +44,11 @@ jobs:
       - name: Test the setup images script
         run: python3 -m unittest discover scripts/setup-images
 
+      - name: Test the version matrix script
+        run: |
+          pip install -r scripts/version-matrix/requirements.txt
+          python3 -m unittest discover scripts/version-matrix
+
   typos:
     runs-on: ubuntu-latest
     timeout-minutes: 5
