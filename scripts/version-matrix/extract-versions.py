@@ -312,7 +312,10 @@ class VersionMatrixExtractor:
         """Highest stable `<prefix><version>` tag by version. The tags API sorts
         by name, not version, so its first entry is not the newest."""
         # This endpoint returns every matching ref at once and ignores paging.
-        refs = self._github_get(f"repos/{repo}/git/matching-refs/tags/{tag_prefix}")
+        # It answers 200 with no refs when nothing matches, so a 404 means the
+        # token cannot see the repo (e.g. internal pos-gateway).
+        refs = self._github_get(f"repos/{repo}/git/matching-refs/tags/{tag_prefix}",
+                                allow_missing=True)
         tags = [ref["ref"].removeprefix("refs/tags/") for ref in refs or []]
         stable = [tag for tag in tags
                   if self._is_stable(tag.removeprefix(tag_prefix).removeprefix("v"))]
@@ -608,8 +611,9 @@ class VersionMatrixExtractor:
         """GET a GitHub API path and return its parsed JSON.
 
         Set allow_missing where a missing object is a legitimate answer: a repo
-        that has never cut a release returns 404 from /releases/latest, and a
-        ref that does not exist returns 422 from /commits/<ref>; that call then
+        that has never cut a release returns 404 from /releases/latest, a repo
+        the token cannot see returns 404 everywhere, and a ref that does not
+        exist returns 422 from /commits/<ref>; that call then
         returns None. Any other error raises: a rate limit or an outage read as
         "no data" would write N/A rows, or a "behind" status, and set off a bump PR.
         """
