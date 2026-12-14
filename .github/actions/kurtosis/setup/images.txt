@@ -1,3 +1,7 @@
+# Images Kurtosis and ethereum-package run, pulled through the Artifact Registry mirror and tagged
+# with the name Kurtosis looks up. "<ghcr.io image> <name>" lines are pulled from ghcr.io instead.
+# Bumping ethereum-package in kurtosis.yml means updating the ethereum-genesis-generator line,
+# else Kurtosis pulls the new tag from Docker Hub (verify-images.py checks it in CI).
 kurtosistech/engine:1.23.0
 kurtosistech/core:1.23.0
 kurtosistech/files-artifacts-expander:1.23.0
