@@ -7,7 +7,7 @@ source "${SCRIPT_DIR}/log.sh"
 
 # Alpine image pinned by digest so the extract tooling is reproducible and
 # not affected by an upstream `alpine:latest` rebase. Must match restore.sh.
-ALPINE_IMAGE="alpine@sha256:5b10f432ef3da1b8d4c7eb6c487f2f5a8f096bc91145e68878dd4a5019afde11"
+ALPINE_IMAGE="${ALPINE_IMAGE:-alpine@sha256:5b10f432ef3da1b8d4c7eb6c487f2f5a8f096bc91145e68878dd4a5019afde11}"
 ALPINE_ZSTD_IMAGE="kurtosis-pos-alpine-zstd:local"
 
 # Build the zstd-enabled alpine image once. Matches the snapshot/restore-side

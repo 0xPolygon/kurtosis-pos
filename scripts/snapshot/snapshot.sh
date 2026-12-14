@@ -126,7 +126,7 @@ backup_docker_volumes() {
   # ship zstd; doing apk add inside every parallel worker would hammer the apk
   # mirror and serialize on its lock. Build-once, reuse-many is the same pattern
   # as the original docker pull, just one layer up.
-  local alpine_image="alpine@sha256:5b10f432ef3da1b8d4c7eb6c487f2f5a8f096bc91145e68878dd4a5019afde11"
+  local alpine_image="${ALPINE_IMAGE:-alpine@sha256:5b10f432ef3da1b8d4c7eb6c487f2f5a8f096bc91145e68878dd4a5019afde11}"
   local alpine_zstd_image="kurtosis-pos-alpine-zstd:local"
   if ! docker image inspect "$alpine_zstd_image" > /dev/null 2>&1; then
     docker build --quiet --tag "$alpine_zstd_image" - << EOF > /dev/null
