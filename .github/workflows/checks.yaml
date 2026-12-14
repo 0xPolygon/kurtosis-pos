@@ -41,6 +41,9 @@ jobs:
       - name: Verify external package pins
         run: python3 scripts/version-matrix/verify-package-pins.py
 
+      - name: Verify the pre-pulled ethereum-package images
+        run: python3 .github/actions/kurtosis/setup/verify-images.py
+
       - name: Test the setup images script
         run: python3 -m unittest discover scripts/setup-images
 
