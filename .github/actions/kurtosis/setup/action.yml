@@ -64,6 +64,11 @@ inputs:
     description: The name of the main branch for cache keys
     required: false
     default: main
+  # The job that saves the cache starts empty, so the cache holds only the images that job pulls.
+  restore_cache:
+    description: Whether to restore the Docker image cache
+    required: false
+    default: "true"
 
 runs:
   using: composite
@@ -125,9 +130,11 @@ runs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
 
-    # Load images from cache or pull from GAR
-    - uses: actions/cache@v5
+    # Load images from cache or pull from GAR. Restore only: the cleanup action saves the
+    # cache explicitly.
+    - uses: actions/cache/restore@v5
       id: cache
+      if: ${{ inputs.restore_cache == 'true' }}
       with:
         path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
         key: ${{ inputs.cache_key }}-${{ inputs.main_branch }}-${{ github.sha }}
@@ -135,7 +142,7 @@ runs:
           ${{ inputs.cache_key }}-${{ inputs.main_branch }}-
 
     - name: Load cached docker images
-      if: steps.cache.outputs.cache-matched-key != 'true'
+      if: ${{ steps.cache.outputs.cache-matched-key != '' }}
       shell: bash
       env:
         CACHE_FOLDER: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
@@ -152,11 +159,6 @@ runs:
           wait
           echo "Cached images loaded successfully"
         fi
-
-    - name: List images
-      if: steps.cache.outputs.cache-matched-key != 'true'
-      shell: bash
-      run: docker images
 
     # Authenticate on every run, not only on a cache miss: `kurtosis run` itself
     # pulls some images from the extra registries. Forks get no OIDC token.
@@ -197,19 +199,16 @@ runs:
 
     - name: Install python
       uses: actions/setup-python@v6
-      if: ${{ steps.cache.outputs.cache-matched-key != 'true' }}
       with:
         python-version: ${{ inputs.python_version }}
 
     - name: Add registry prefix to image names
-      if: ${{ steps.cache.outputs.cache-matched-key != 'true' }}
       shell: bash
       run: |
         registry_prefix=${{ inputs.gcp_registry }}/${{ inputs.gcp_project_id }}/${{ inputs.gcp_repository }}
         python3 .github/actions/kurtosis/setup/add-registry-prefix.py --registry-prefix $registry_prefix
 
     - name: Pull images from GAR
-      if: ${{ steps.cache.outputs.cache-matched-key != 'true' }}
       shell: bash
       run: |
         # Pull kurtosis-pos images (already have registry prefix added)

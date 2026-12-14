@@ -164,7 +164,7 @@ runs:
 
     - name: Save cache
       if: ${{ inputs.save_cache == 'true' }}
-      uses: actions/cache@v5
+      uses: actions/cache/save@v5
       with:
         path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
         key: ${{ inputs.cache_key }}-${{ inputs.main_branch }}-${{ github.sha }}
