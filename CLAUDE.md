@@ -48,7 +48,7 @@ Nodes with `el_bor_archive_mode: true` get a `-archive` suffix (e.g. `l2-el-1-bo
 | Bor image                     | `0xpolygon/bor:2.10.1`                                               |
 | Heimdall-v2 image             | `0xpolygon/heimdall-v2:0.11.0`                                       |
 | Sprint duration               | 16 blocks                                                            |
-| Rio hard fork                 | block 128 (required by Heimdall-v2)                                  |
+| Rio hard fork                 | block 128 (0 from Heimdall-v2 v0.14.2, must match `rioHeight`)       |
 | Admin address                 | `0x74Ed6F462Ef4638dc10FFb05af285e8976Fb8DC9`                         |
 | Admin private key (L1 and L2) | `0xd40311b5a5ca5eaeb48dfba5403bde4993ece8eccf4190e98e19fcd4754260ea` |
 
