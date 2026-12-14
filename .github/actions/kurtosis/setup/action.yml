@@ -69,6 +69,18 @@ inputs:
     description: Whether to restore the Docker image cache
     required: false
     default: "true"
+  # sha: the entry is keyed by commit SHA and written by the cleanup action (kurtosis-pos itself).
+  # image-list: the entry is keyed by the hash of the image lists and written by this action (consumer repos).
+  cache_mode:
+    description: How the Docker image cache is keyed, "sha" or "image-list"
+    required: false
+    default: sha
+  # Only read in image-list mode. Set it on one job, on a push to the default branch: a pull request
+  # saves into its own scope, so it cannot reach the shared entry.
+  save_cache:
+    description: Whether this job saves the Docker image cache after pulling the images (image-list mode only)
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -130,18 +142,59 @@ runs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
 
+    # Before the restore: the image-list key hashes the prefixed image list.
+    - name: Install python
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ inputs.python_version }}
+
+    # Docker Hub images go through the Artifact Registry mirror: the Docker Hub account is
+    # rate-limited. `kurtosis run` can't pull from it (anonymous pull), so pull with the host docker.
+    - name: Add registry prefix to image names
+      shell: bash
+      run: |
+        registry_prefix=${{ inputs.gcp_registry }}/${{ inputs.gcp_project_id }}/${{ inputs.gcp_repository }}
+        python3 .github/actions/kurtosis/setup/add-registry-prefix.py --registry-prefix $registry_prefix
+
+    - name: Check the cache mode
+      shell: bash
+      run: |
+        if [[ "${{ inputs.cache_mode }}" != "sha" && "${{ inputs.cache_mode }}" != "image-list" ]]; then
+          echo "::error::cache_mode must be sha or image-list, got '${{ inputs.cache_mode }}'"
+          exit 1
+        fi
+
+    - name: Compute the image list cache key
+      id: list-key
+      if: ${{ inputs.cache_mode == 'image-list' }}
+      shell: bash
+      run: |
+        hash="$(cat modified-images.txt .github/actions/kurtosis/setup/images.txt | sha256sum | awk '{print $1}')"
+        echo "prefix=${{ inputs.cache_key }}-v2-${{ runner.os }}-${{ runner.arch }}-" >> "${GITHUB_OUTPUT}"
+        echo "key=${{ inputs.cache_key }}-v2-${{ runner.os }}-${{ runner.arch }}-${hash}" >> "${GITHUB_OUTPUT}"
+
     # Restore only: the cleanup action saves the cache explicitly.
     - uses: actions/cache/restore@v5
       id: cache
-      if: ${{ inputs.restore_cache == 'true' }}
+      if: ${{ inputs.restore_cache == 'true' && inputs.cache_mode == 'sha' }}
       with:
         path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
         key: ${{ inputs.cache_key }}-${{ inputs.main_branch }}-${{ github.sha }}
         restore-keys: |
           ${{ inputs.cache_key }}-${{ inputs.main_branch }}-
 
+    # Falls back to the newest entry of an older image list: the pull reuses its layers.
+    - uses: actions/cache/restore@v5
+      id: cache-list
+      if: ${{ inputs.restore_cache == 'true' && inputs.cache_mode == 'image-list' }}
+      with:
+        path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
+        key: ${{ steps.list-key.outputs.key }}
+        restore-keys: |
+          ${{ steps.list-key.outputs.prefix }}
+
     - name: Load cached docker images
-      if: ${{ steps.cache.outputs.cache-matched-key != '' }}
+      if: ${{ steps.cache.outputs.cache-matched-key != '' || steps.cache-list.outputs.cache-matched-key != '' }}
       shell: bash
       env:
         CACHE_FOLDER: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
@@ -195,19 +248,6 @@ runs:
           done
         done
 
-    - name: Install python
-      uses: actions/setup-python@v6
-      with:
-        python-version: ${{ inputs.python_version }}
-
-    # Docker Hub images go through the Artifact Registry mirror: the Docker Hub account is
-    # rate-limited. `kurtosis run` can't pull from it (anonymous pull), so pull with the host docker.
-    - name: Add registry prefix to image names
-      shell: bash
-      run: |
-        registry_prefix=${{ inputs.gcp_registry }}/${{ inputs.gcp_project_id }}/${{ inputs.gcp_repository }}
-        python3 .github/actions/kurtosis/setup/add-registry-prefix.py --registry-prefix $registry_prefix
-
     # Skips the images restored from the cache.
     - name: Pull images from GAR
       shell: bash
@@ -239,6 +279,40 @@ runs:
             docker tag "$source" "$name"
           fi
         done < .github/actions/kurtosis/setup/images.txt
+
+    # Saves exactly the images of the two lists: consumer-built images and the leftovers of a
+    # fallback restore never get in. The folder is emptied first because a fallback restore filled it.
+    # A save that loses a race on the same key only logs a warning.
+    - name: Save the image list cache
+      if: ${{ inputs.cache_mode == 'image-list' && inputs.save_cache == 'true' && steps.cache-list.outputs.cache-hit != 'true' }}
+      shell: bash
+      env:
+        CACHE_FOLDER: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
+      run: |
+        rm -rf "$CACHE_FOLDER"
+        mkdir -p "$CACHE_FOLDER"
+        {
+          cat modified-images.txt
+          awk '!/^[[:space:]]*(#|$)/ {print ($2 != "" ? $2 : $1)}' .github/actions/kurtosis/setup/images.txt
+        } | sort -u | while IFS= read -r image; do
+          echo "$(docker image inspect --format '{{.Id}}' "$image") $image"
+        done | awk '{tags[$1] = tags[$1] " " $2} END {for (id in tags) print id tags[id]}' \
+          | {
+            while read -r id refs; do
+              read -ra tags <<< "$refs"
+              docker save "${tags[@]}" -o "$CACHE_FOLDER/${id#sha256:}.tar" &
+            done
+            wait
+          }
+        echo "Size: $(du -sh "$CACHE_FOLDER" | awk '{print $1}')"
+        echo "Number of images: $(ls -1 "$CACHE_FOLDER" | wc -l)"
+
+    - name: Save cache
+      if: ${{ inputs.cache_mode == 'image-list' && inputs.save_cache == 'true' && steps.cache-list.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
+        key: ${{ steps.list-key.outputs.key }}
 
     # Debug
     - name: List images
