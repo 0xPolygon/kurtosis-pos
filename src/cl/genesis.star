@@ -29,11 +29,16 @@ def generate(
     # Producers are validators without `el_bor_sync_with_witness` (stateless
     # nodes can't execute and seal blocks). Filter the full validator set down
     # to the producing subset and use it for span 0's `selected_producers`.
+    # With Rio at genesis (heimdall-v2 >= v0.14.2), span 0 gets only the first
+    # one: post-Rio spans have a single producer, so more would all seal from
+    # genesis and fork. Later spans rotate across all of them.
     producer_vote_ids = heimdall_v2_genesis.get_producer_vote_val_ids(participants)
     producer_id_set = {v: True for v in producer_vote_ids.split(",") if v}
     producing_validators = [
         v for v in validator_data.validator_set if v["val_id"] in producer_id_set
     ]
+    if network_params.get("rio_fork_block") == 0:
+        producing_validators = producing_validators[:1]
 
     # Keep `producer_count` at the full validator set size so the legacy
     # `selectNextProducers` early-returns all validators for any pre-Rio span

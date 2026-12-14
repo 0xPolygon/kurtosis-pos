@@ -153,6 +153,9 @@ EL_HARD_FORK_BLOCKS = {
     # default ("local") chain config since v0.9.0 (rioHeight = 128 in
     # helper/config.go; v0.8.x hardcoded 256).
     # https://github.com/0xPolygon/heimdall-v2/blob/4ff4059d7d83bcadc81e88d513f178ca3ba15fd8/helper/config.go#L488
+    # heimdall-v2 v0.14.2+ moved its local rioHeight to 0: set rio to 0 with
+    # those images (the genesis then drops the pre-Rio entries and span 0 gets
+    # a single producer).
     "rio": 128,
     # Later EL forks keep the 64-block staggered ladder so fork-transition
     # tests get a real activation window per fork (heimdall hardcodes only
