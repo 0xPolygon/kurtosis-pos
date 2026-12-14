@@ -148,15 +148,18 @@ runs:
 
         # Save all images on the host (excluding dangling images). Leave out the setup
         # images: one built by build-images.yaml but never published would otherwise hide
-        # the missing tag from later runs.
-        for image in $(docker images --format "{{.Repository}}:{{.Tag}}" | grep -v "<none>" \
-          | grep -Ev "^ghcr.io/0xpolygon/pos-(contract-deployer|solc|el-genesis-builder|validator-config-generator):"); do
-          {
-            name=$(echo "$image" | sed 's/[\/:]/_/g')
-            docker save "$image" -o "$CACHE_FOLDER/${name}.tar"
-          } &
-        done
-        wait
+        # the missing tag from later runs. One tar per image ID with all its tags, so an
+        # image tagged twice (mirror and short name) is written once and loads both tags.
+        docker images --format "{{.ID}} {{.Repository}}:{{.Tag}}" | grep -v "<none>" \
+          | grep -Ev " ghcr.io/0xpolygon/pos-(contract-deployer|solc|el-genesis-builder|validator-config-generator):" \
+          | awk '{tags[$1] = tags[$1] " " $2} END {for (id in tags) print id tags[id]}' \
+          | {
+            while read -r id refs; do
+              read -ra tags <<< "$refs"
+              docker save "${tags[@]}" -o "$CACHE_FOLDER/${id}.tar" &
+            done
+            wait
+          }
 
         echo "Docker images saved successfully"
         echo "Size: $(du -sh "$CACHE_FOLDER" | awk '{print $1}')"
