@@ -1,0 +1,9 @@
+kurtosistech/engine:1.23.0
+kurtosistech/core:1.23.0
+kurtosistech/files-artifacts-expander:1.23.0
+timberio/vector:0.45.0-debian
+ghcr.io/traefik/traefik:v2.11.62 traefik:v2.11.62
+alpine:3.24
+badouralix/curl-jq:latest
+protolambda/eth2-val-tools:latest
+ghcr.io/ethpandaops/ethereum-genesis-generator:6.2.13 ethpandaops/ethereum-genesis-generator:6.2.13

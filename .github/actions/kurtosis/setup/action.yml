@@ -33,6 +33,14 @@ inputs:
     description: Comma-separated registries to also authenticate to
     required: false
     default: ''
+  gcp_project_id:
+    description: Project id
+    required: false
+    default: prj-polygonlabs-devtools-dev
+  gcp_repository:
+    description: Artifact repository name
+    required: false
+    default: virtual
   gcp_wip:
     description: Workload identity provider
     required: false
@@ -122,8 +130,7 @@ runs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
 
-    # Kurtosis pulls every image the job uses on demand, with the logins above, so only the
-    # cache is loaded here. Restore only: the cleanup action saves the cache explicitly.
+    # Restore only: the cleanup action saves the cache explicitly.
     - uses: actions/cache/restore@v5
       id: cache
       if: ${{ inputs.restore_cache == 'true' }}
@@ -192,6 +199,45 @@ runs:
       uses: actions/setup-python@v6
       with:
         python-version: ${{ inputs.python_version }}
+
+    # Docker Hub images go through the Artifact Registry mirror: the Docker Hub account is
+    # rate-limited. `kurtosis run` can't pull from it (anonymous pull), so pull with the host docker.
+    - name: Add registry prefix to image names
+      shell: bash
+      run: |
+        registry_prefix=${{ inputs.gcp_registry }}/${{ inputs.gcp_project_id }}/${{ inputs.gcp_repository }}
+        python3 .github/actions/kurtosis/setup/add-registry-prefix.py --registry-prefix $registry_prefix
+
+    # Skips the images restored from the cache.
+    - name: Pull images from GAR
+      shell: bash
+      run: |
+        # Pull kurtosis-pos images (already have registry prefix added)
+        while IFS= read -r image; do
+          if docker inspect "$image" > /dev/null 2>&1; then
+            echo "Image already exists, skipping pull: $image"
+          else
+            echo "Pulling image: $image"
+            docker pull "$image"
+          fi
+        done < modified-images.txt
+
+        # Pull the kurtosis engine and ethereum-package images, and tag them with the name kurtosis looks up.
+        # "<ghcr.io image> <name>" lines are pulled straight from ghcr.io, which carries linux/amd64 for them.
+        registry_prefix=${{ inputs.gcp_registry }}/${{ inputs.gcp_project_id }}/${{ inputs.gcp_repository }}
+        while read -r source name; do
+          if [[ -z "$name" ]]; then
+            name="$source"
+            source="${registry_prefix}/${source}"
+          fi
+          if docker inspect "$name" > /dev/null 2>&1; then
+            echo "Image already exists, skipping pull: $name"
+          else
+            echo "Pulling image: $source"
+            docker pull "$source"
+            docker tag "$source" "$name"
+          fi
+        done < .github/actions/kurtosis/setup/images.txt
 
     # Debug
     - name: List images
