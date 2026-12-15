@@ -14,7 +14,17 @@ def launch(
 ):
     # Get rpc urls and funder private key.
     l1_rpc_url = l1_context.rpc_url
-    l2_rpc_url = l2_context.all_participants[0].el_context.rpc_http_url
+    # Prefer an RPC node: a block-producing validator cannot serve the pending state that
+    # cast and polycli read (gas estimation fails with "insufficient funds" and
+    # "layer stale" on bor v2.7.2 with witness production).
+    rpc_participants = [
+        p
+        for p in l2_context.all_participants
+        if p.kind == constants.PARTICIPANT_KIND.rpc
+    ]
+    l2_rpc_url = (rpc_participants or l2_context.all_participants)[
+        0
+    ].el_context.rpc_http_url
     funder_private_key = l2_network_params.get("admin_private_key")
 
     # Generate a new wallet and fund it with ETH on L1.
@@ -43,40 +53,6 @@ def launch(
 
     # Generate a new wallet and fund it with ETH on L2.
     l2_wallet = wallet_module.new(plan)
-    # TEMPORARY PROBE (#905): revert once the large-config failure is diagnosed.
-    # One line per command: run_sh joins the lines of a multi-line script with ";".
-    probe_cmds = [
-        'echo "funder address: $(cast wallet address --private-key ${PRIVATE_KEY})"',
-        'echo "funding value: 1000000ether = $(cast to-wei 1000000 ether) wei"',
-    ]
-    for p in l2_context.all_participants:
-        url = p.el_context.rpc_http_url
-        funder = "$(cast wallet address --private-key ${PRIVATE_KEY})"
-        probe_cmds.append('echo "== {}"'.format(url))
-        probe_cmds.append(
-            'echo "block: $(cast block-number --rpc-url {} 2>&1)"'.format(url)
-        )
-        probe_cmds.append(
-            'echo "balance (wei): $(cast balance {} --rpc-url {} 2>&1)"'.format(
-                funder, url
-            )
-        )
-        probe_cmds.append(
-            'echo "balance pending (wei): $(cast balance {} --block pending --rpc-url {} 2>&1)"'.format(
-                funder, url
-            )
-        )
-        probe_cmds.append(
-            'echo "nonce: $(cast nonce {} --rpc-url {} 2>&1)"'.format(funder, url)
-        )
-    probe_cmds.append("true")
-    plan.run_sh(
-        name="l2-funder-probe",
-        description="Probe the L2 funder balance on every participant",
-        image=constants.IMAGES.get("toolbox_image"),
-        run=" ; ".join(probe_cmds),
-        env_vars={"PRIVATE_KEY": funder_private_key},
-    )
     wallet_module.fund(
         plan,
         receiver_address=l2_wallet.address,
