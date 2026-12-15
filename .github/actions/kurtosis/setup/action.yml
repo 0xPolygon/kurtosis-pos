@@ -82,6 +82,11 @@ inputs:
     required: false
     default: "false"
 
+outputs:
+  cache-hit:
+    description: '"true" when the image-list cache was restored on its exact key, empty otherwise'
+    value: ${{ steps.cache-list.outputs.cache-hit }}
+
 runs:
   using: composite
   steps:
@@ -280,9 +285,8 @@ runs:
           fi
         done < .github/actions/kurtosis/setup/images.txt
 
-    # Saves exactly the images of the two lists: consumer-built images and the leftovers of a
-    # fallback restore never get in. The folder is emptied first because a fallback restore filled it.
-    # A save that loses a race on the same key only logs a warning.
+    # Saves exactly the images of the two lists, so consumer-built images and the leftovers of a
+    # fallback restore never get in. A save that loses a race on the same key only logs a warning.
     - name: Save the image list cache
       id: save-images
       # A failed tarball skips the cache save below without failing the default-branch job.
@@ -291,31 +295,7 @@ runs:
       shell: bash
       env:
         CACHE_FOLDER: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
-      run: |
-        rm -rf "$CACHE_FOLDER"
-        mkdir -p "$CACHE_FOLDER"
-        # "<image id> <image>" lines, one image per line, failing on an unknown image.
-        : > "$RUNNER_TEMP/image-ids.txt"
-        while IFS= read -r image; do
-          id="$(docker image inspect --format '{{.Id}}' "$image")"
-          [[ -n "$id" ]] || { echo "::error::No image ID for $image"; exit 1; }
-          echo "$id $image" >> "$RUNNER_TEMP/image-ids.txt"
-        done < <({
-          cat modified-images.txt
-          awk '!/^[[:space:]]*(#|$)/ {print ($2 != "" ? $2 : $1)}' .github/actions/kurtosis/setup/images.txt
-        } | sort -u)
-        pids=()
-        while read -r id refs; do
-          read -ra tags <<< "$refs"
-          docker save "${tags[@]}" -o "$CACHE_FOLDER/${id#sha256:}.tar" &
-          pids+=("$!")
-        done < <(awk '{tags[$1] = tags[$1] " " $2} END {for (id in tags) print id tags[id]}' "$RUNNER_TEMP/image-ids.txt")
-        # A plain `wait` returns 0 whatever the children return.
-        for pid in "${pids[@]}"; do
-          wait "$pid" || { echo "::error::docker save failed"; exit 1; }
-        done
-        echo "Size: $(du -sh "$CACHE_FOLDER" | awk '{print $1}')"
-        echo "Number of images: $(ls -1 "$CACHE_FOLDER" | wc -l)"
+      run: bash .github/actions/kurtosis/setup/save-images.sh
 
     - name: Save cache
       if: ${{ steps.save-images.outcome == 'success' }}
