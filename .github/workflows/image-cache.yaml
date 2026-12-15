@@ -65,7 +65,7 @@ jobs:
       - name: Record the image pulls
         run: |
           echo "PULLS_LOG=$RUNNER_TEMP/pulls.log" >> "$GITHUB_ENV"
-          nohup docker events --filter type=image --filter event=pull --format '{{.Actor.ID}}' > "$RUNNER_TEMP/pulls.log" 2>&1 &
+          nohup docker events --filter type=image --filter event=pull --format '{{.Actor.ID}}' > "$RUNNER_TEMP/pulls.log" 2> "$RUNNER_TEMP/pulls.err" &
 
       - uses: ./.github/actions/kurtosis/setup
         id: setup
@@ -121,7 +121,7 @@ jobs:
       - name: Record the image pulls
         run: |
           echo "PULLS_LOG=$RUNNER_TEMP/pulls.log" >> "$GITHUB_ENV"
-          nohup docker events --filter type=image --filter event=pull --format '{{.Actor.ID}}' > "$RUNNER_TEMP/pulls.log" 2>&1 &
+          nohup docker events --filter type=image --filter event=pull --format '{{.Actor.ID}}' > "$RUNNER_TEMP/pulls.log" 2> "$RUNNER_TEMP/pulls.err" &
 
       - uses: ./.github/actions/kurtosis/setup
         id: setup

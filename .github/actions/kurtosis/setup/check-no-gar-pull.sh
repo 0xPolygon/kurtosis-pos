@@ -7,10 +7,11 @@ set -euo pipefail
 
 : "${PULLS_LOG:?}"
 
-# EXPECT_PULLS=1 proves the recorder works: a job that deploys pulls the ghcr.io images, so an empty
-# log means the recorder saw nothing.
-if [[ -n "${EXPECT_PULLS:-}" && ! -s "$PULLS_LOG" ]]; then
-  echo "::error::No pull event recorded, the recorder is not working"
+# EXPECT_PULLS=1 proves the recorder works: a job that deploys pulls ghcr.io images, so a log
+# without one means the recorder saw nothing. The recorder's stderr goes to another file, so an error
+# line of a failed start cannot fill the log.
+if [[ -n "${EXPECT_PULLS:-}" ]] && ! grep -q '^ghcr\.io/' "$PULLS_LOG"; then
+  echo "::error::No ghcr.io pull recorded, the recorder is not working"
   exit 1
 fi
 
