@@ -43,6 +43,31 @@ def launch(
 
     # Generate a new wallet and fund it with ETH on L2.
     l2_wallet = wallet_module.new(plan)
+    # TEMPORARY PROBE (#905): revert once the large-config failure is diagnosed.
+    plan.run_sh(
+        name="l2-funder-probe",
+        description="Probe the L2 funder balance on every participant",
+        image=constants.IMAGES.get("toolbox_image"),
+        run="""
+echo "funder address: $(cast wallet address --private-key ${PRIVATE_KEY})"
+echo "funding value: ${VALUE} = $(cast to-wei ${VALUE%ether} ether) wei"
+for url in ${RPC_URLS}; do
+  echo "== ${url}"
+  echo "block: $(cast block-number --rpc-url ${url} 2>&1)"
+  echo "balance (wei): $(cast balance $(cast wallet address --private-key ${PRIVATE_KEY}) --rpc-url ${url} 2>&1)"
+  echo "balance (pending, wei): $(cast balance $(cast wallet address --private-key ${PRIVATE_KEY}) --block pending --rpc-url ${url} 2>&1)"
+  echo "nonce: $(cast nonce $(cast wallet address --private-key ${PRIVATE_KEY}) --rpc-url ${url} 2>&1)"
+done
+true
+""",
+        env_vars={
+            "PRIVATE_KEY": funder_private_key,
+            "VALUE": "1000000ether",
+            "RPC_URLS": " ".join(
+                [p.el_context.rpc_http_url for p in l2_context.all_participants]
+            ),
+        },
+    )
     wallet_module.fund(
         plan,
         receiver_address=l2_wallet.address,
