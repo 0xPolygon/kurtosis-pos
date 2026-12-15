@@ -1,4 +1,4 @@
-ARG HEIMDALL_V2_VERSION="0.14.3"
+ARG HEIMDALL_V2_VERSION="0.14.4"
 # Tag of the image: <HEIMDALL_V2_VERSION>-r<IMAGE_REVISION>. Bump the revision when the image
 # changes but the Heimdall v2 version does not (e.g. a base image or polycli bump), and reset it
 # to 1 when the version changes.

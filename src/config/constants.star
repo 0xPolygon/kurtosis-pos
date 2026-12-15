@@ -54,13 +54,13 @@ IMAGES = {
     "l1_cl_image": "sigp/lighthouse:v8.3.3",
     "l1_anvil_image": "ghcr.io/foundry-rs/foundry:v1.10.1",
     # layer 2
-    "l2_cl_heimdall_v2_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.3",
+    "l2_cl_heimdall_v2_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.4",
     "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.13.0",
     "l2_cl_queue_image": "rabbitmq:4.4.1",
     # utilities
     "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.8",
     "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r1",
-    "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.3-r1",
+    "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1",
     "toolbox_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/toolbox:0.0.14",
     # additional services
     "nginx_image": "nginx:1.31.11-alpine",
@@ -166,9 +166,10 @@ EL_HARD_FORK_BLOCKS = {
     "lisovoPro": 512,
     "giugliano": 576,
     "chicago": 704,  # Simulate activation after Phuket HF on Heimdall.
-    # Newest bor EL fork; after Chicago + all CL forks (zurich=832) so every
-    # fork is active by activation. Requires bor >= 2.9.0 (older public bor
-    # images ignore the unknown valenciaBlock genesis field).
+    # Newest bor EL fork; after Chicago, and after every CL fork (heimdall-v2
+    # local runs them all from height 1) so every fork is active by activation.
+    # Requires bor >= 2.9.0 (older public bor images ignore the unknown
+    # valenciaBlock genesis field).
     "valencia": 896,
     # Austin (bor >= 2.10.0) is DISABLED BY DEFAULT and deliberately kept OFF
     # the 64-block ladder. It changes the header extra-data wire shape —
