@@ -27,10 +27,8 @@ def generate(
         proposer = validator_data.validator_set[0]
 
     # Producers are validators without `el_bor_sync_with_witness` (stateless
-    # nodes can't execute and seal blocks). Filter the full validator set down
-    # to the producing subset and use it for span 0's `selected_producers`.
-    # With Rio at genesis (heimdall-v2 >= v0.14.2), span 0 gets only the first
-    # one: post-Rio spans have a single producer, so more would all seal from
+    # nodes can't execute and seal blocks). Span 0 gets only the first one:
+    # post-Rio spans have a single producer, so more would all seal from
     # genesis and fork. Later spans rotate across all of them.
     producer_vote_ids = heimdall_v2_genesis.get_producer_vote_val_ids(participants)
     producer_id_set = {v: True for v in producer_vote_ids.split(",") if v}
@@ -54,7 +52,7 @@ def generate(
         "supply": json.indent(json.encode(validator_data.supply)),
         "dividend_accounts": json.indent(json.encode(validator_data.dividends)),
         "validators": json.indent(json.encode(validator_data.validator_set)),
-        "selected_producers": json.indent(json.encode(producing_validators)),
+        "selected_producers": json.indent(json.encode(producing_validators[:1])),
         "proposer": json.indent(json.encode(proposer)),
         "producer_count": len(validator_data.validator_set),
         "total_voting_power": validator_data.total_voting_power,
@@ -62,9 +60,9 @@ def generate(
 
     # Generate a temporary CL genesis.
     el_span_duration = network_params.get("el_span_duration")
-    l1_matic_token_address = contract_util.get_address(
+    l1_pol_token_address = contract_util.get_address(
         plan,
-        contract_name="l1_matic_token",
+        contract_name="l1_pol_token",
         contract_addresses_artifact=contract_addresses_artifact,
     )
     l1_stake_manager_proxy_address = contract_util.get_address(
@@ -115,7 +113,7 @@ def generate(
                         "cl_checkpoint_buffer_time"
                     ),
                     # contract addresses
-                    "matic_token_address": l1_matic_token_address,
+                    "pol_token_address": l1_pol_token_address,
                     "stake_manager_address": l1_stake_manager_proxy_address,
                     "slashing_manager_address": l1_slashing_manager_address,
                     "root_chain_proxy_address": l1_root_chain_proxy_address,

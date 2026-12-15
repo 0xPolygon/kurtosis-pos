@@ -62,18 +62,20 @@ ETHEREUM_PACKAGE_ARGS = {
         # Ethereum hard fork configurations.
         # Supported fork epochs are documented in `static_files/genesis-generation-config/el-cl/values.env.tmpl`.
         # in the ethereum package repository.
+        # Every fork activates at genesis, so the L1 never has to reach a later epoch
+        # before contracts can be deployed.
         "altair_fork_epoch": 0,
         "bellatrix_fork_epoch": 0,
         "capella_fork_epoch": 0,
-        "deneb_fork_epoch": 1,
-        "electra_fork_epoch": 2,
-        "fulu_fork_epoch": 3,  # Requires a supernode or perfect PeerDAS to be enabled.
-        # Blob parameter only (BPO) forks bump the blob target/max. They require Fulu, so
-        # every bpo_*_epoch must be >= fulu_fork_epoch. The ethereum package defaults them
-        # to epoch 0, which is before our Fulu activation, so we schedule them explicitly:
-        # both activate with Fulu. BPO 3 to 5 stay disabled, as in the ethereum package defaults.
-        "bpo_1_epoch": 3,
-        "bpo_2_epoch": 3,
+        "deneb_fork_epoch": 0,
+        "electra_fork_epoch": 0,
+        "fulu_fork_epoch": 0,  # Requires a supernode or perfect PeerDAS to be enabled.
+        # Blob parameter only (BPO) forks bump the blob target/max. BPO 3 to 5 stay
+        # disabled, as in the ethereum package defaults.
+        "bpo_1_epoch": 0,
+        "bpo_2_epoch": 0,
+        # Glamsterdam: Gloas (CL) + Amsterdam (EL).
+        "gloas_fork_epoch": 0,
     },
     "persistent": True,
 }
@@ -129,6 +131,7 @@ POLYGON_POS_EL_BOR_PARTICIPANT = {
     # src/el_cl_launcher.star pass 2.
     "cl_failover": False,
     "el_bor_use_sequence_store": False,
+    "el_bor_enable_import_src": False,
 }
 
 POLYGON_POS_PACKAGE_ARGS = {
@@ -169,8 +172,6 @@ POLYGON_POS_PACKAGE_ARGS = {
         "jaipur_fork_block": constants.EL_HARD_FORK_BLOCKS.get("jaipur"),
         "delhi_fork_block": constants.EL_HARD_FORK_BLOCKS.get("delhi"),
         "indore_fork_block": constants.EL_HARD_FORK_BLOCKS.get("indore"),
-        "agra_fork_block": constants.EL_HARD_FORK_BLOCKS.get("agra"),
-        "napoli_fork_block": constants.EL_HARD_FORK_BLOCKS.get("napoli"),
         "ahmedabad_fork_block": constants.EL_HARD_FORK_BLOCKS.get("ahmedabad"),
         "bhilai_fork_block": constants.EL_HARD_FORK_BLOCKS.get("bhilai"),
         "rio_fork_block": constants.EL_HARD_FORK_BLOCKS.get("rio"),
@@ -183,12 +184,15 @@ POLYGON_POS_PACKAGE_ARGS = {
         "chicago_fork_block": constants.EL_HARD_FORK_BLOCKS.get("chicago"),
         "valencia_fork_block": constants.EL_HARD_FORK_BLOCKS.get("valencia"),
         "austin_fork_block": constants.EL_HARD_FORK_BLOCKS.get("austin"),
+        "hampi_fork_block": constants.EL_HARD_FORK_BLOCKS.get("hampi"),
+        "uburu_fork_block": constants.EL_HARD_FORK_BLOCKS.get("uburu"),
+        "salvador_fork_block": constants.EL_HARD_FORK_BLOCKS.get("salvador"),
     },
     "additional_services": [],
 }
 
 SEQUENCE_STORE_ARGS = {
-    "image": constants.SEQSTORE_DEFAULT_IMAGE,
+    "image": constants.IMAGES.get("seqstore_image"),
     "redpanda_image": constants.IMAGES.get("seqstore_redpanda_image"),
     "redpanda_count": 1,
     "gateway_count": 1,
@@ -199,9 +203,22 @@ STATUS_CHECKER_ARGS = {
     "image": constants.IMAGES.get("status_checker_image"),
 }
 
+OBSERVABILITY_ARGS = {
+    # Deploy panoptichain alongside prometheus and grafana.
+    "deploy_panoptichain": True,
+}
+
 ETHSTATS_SERVER_ARGS = {
     "image": constants.IMAGES.get("ethstats_server_image"),
     "ws_secret": constants.ETHSTATS_SERVER_WS_SECRET,
+}
+
+NGINX_ARGS = {
+    "image": constants.IMAGES.get("nginx_image"),
+}
+
+POS_GATEWAY_ARGS = {
+    "image": constants.IMAGES.get("pos_gateway_image"),
 }
 
 
@@ -308,6 +325,28 @@ def _parse_polygon_pos_args(plan, polygon_pos_args):
     ethstats_server_params = polygon_pos_args.get("ethstats_server_params", {})
     result["ethstats_server_params"] = _parse_ethstats_server_params(
         is_ethstats_server_deployed, ethstats_server_params
+    )
+
+    is_observability_deployed = (
+        constants.ADDITIONAL_SERVICES.observability in result["additional_services"]
+    )
+    observability_params = polygon_pos_args.get("observability_params", {})
+    result["observability_params"] = _parse_observability_params(
+        is_observability_deployed, observability_params
+    )
+
+    is_nginx_deployed = (
+        constants.ADDITIONAL_SERVICES.nginx in result["additional_services"]
+    )
+    nginx_params = polygon_pos_args.get("nginx_params", {})
+    result["nginx_params"] = _parse_nginx_params(is_nginx_deployed, nginx_params)
+
+    is_pos_gateway_deployed = (
+        constants.ADDITIONAL_SERVICES.pos_gateway in result["additional_services"]
+    )
+    pos_gateway_params = polygon_pos_args.get("pos_gateway_params", {})
+    result["pos_gateway_params"] = _parse_pos_gateway_params(
+        is_pos_gateway_deployed, pos_gateway_params
     )
 
     # The sequence store is deployed iff any participant opts into it.
@@ -505,6 +544,48 @@ def _parse_ethstats_server_params(is_ethstats_server_deployed, ethstats_server_p
 
     # Sort the dict and return the result.
     return _sort_dict_by_values(ethstats_server_params)
+
+
+def _parse_nginx_params(is_nginx_deployed, nginx_params):
+    # If nginx is not deployed, return an empty dict.
+    if not is_nginx_deployed:
+        return {}
+
+    # Create a mutable copy of nginx_params.
+    nginx_params = dict(nginx_params) if nginx_params else {}
+
+    for k, v in NGINX_ARGS.items():
+        nginx_params.setdefault(k, v)
+
+    # Sort the dict and return the result.
+    return _sort_dict_by_values(nginx_params)
+
+
+def _parse_pos_gateway_params(is_pos_gateway_deployed, pos_gateway_params):
+    if not is_pos_gateway_deployed:
+        return {}
+
+    pos_gateway_params = dict(pos_gateway_params) if pos_gateway_params else {}
+
+    for k, v in POS_GATEWAY_ARGS.items():
+        pos_gateway_params.setdefault(k, v)
+
+    return _sort_dict_by_values(pos_gateway_params)
+
+
+def _parse_observability_params(is_observability_deployed, observability_params):
+    # If the observability stack is not deployed, return an empty dict.
+    if not is_observability_deployed:
+        return {}
+
+    # Create a mutable copy of observability_params.
+    observability_params = dict(observability_params) if observability_params else {}
+
+    for k, v in OBSERVABILITY_ARGS.items():
+        observability_params.setdefault(k, v)
+
+    # Sort the dict and return the result.
+    return _sort_dict_by_values(observability_params)
 
 
 def _sort_dict_by_values(d):

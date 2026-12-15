@@ -1,0 +1,129 @@
+name: build-image
+
+# Build one setup image. The only build definition of the setup images: publish-images.yaml
+# calls it to push them, build-images.yaml to test them in CI without pushing. What an image
+# contains (upstream versions and commits) and its tag are the ARG defaults of its Dockerfile:
+# scripts/setup-images/images.py derives the settings below from them and checks the tag bumps.
+#
+# The caller sets the permissions: packages, attestations, artifact-metadata and id-token
+# write to push, contents read otherwise.
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Image to build, e.g. pos-solc
+        required: true
+        type: string
+      push:
+        description: Push the image and its attestation. Otherwise upload it as the setup-image-<image> artifact.
+        required: true
+        type: boolean
+      platforms:
+        description: Platforms to build, comma-separated
+        required: true
+        type: string
+      local-images:
+        description: Images built earlier in the calling run to load first, space-separated (only without push)
+        required: false
+        type: string
+        default: ""
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build:
+    name: ${{ inputs.image }}
+    # A job calling a reusable workflow cannot set an environment: the approval gate of
+    # publish-images.yaml lives here.
+    environment: ${{ inputs.push && 'publish-images' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Exports IMAGE_CONTEXT, IMAGE_FILE, IMAGE_TAG and IMAGE_LABELS for the steps below.
+      - name: Read the image settings
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: python3 scripts/setup-images/images.py settings "${IMAGE}" >> "${GITHUB_ENV}"
+
+      # The image the build depends on (pos-solc for the genesis builder) is not published
+      # yet: load it from this run, and build with the docker driver, which sees local images.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.local-images != ''
+        with:
+          name: setup-image-${{ inputs.local-images }}
+          path: ${{ runner.temp }}/local-images
+
+      - name: Load the local images
+        if: inputs.local-images != ''
+        env:
+          LOCAL_IMAGES: ${{ inputs.local-images }}
+        run: |
+          for image in ${LOCAL_IMAGES}; do
+            docker load --input "${RUNNER_TEMP}/local-images/${image}.tar"
+          done
+          rm -rf "${RUNNER_TEMP}/local-images"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: contains(inputs.platforms, ',')
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: ${{ inputs.local-images != '' && 'docker' || 'docker-container' }}
+
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        if: inputs.push
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/0xPolygon/${{ inputs.image }}
+          tags: |
+            type=raw,value=${{ env.IMAGE_TAG }}
+          labels: ${{ env.IMAGE_LABELS }}
+
+      - name: Build the docker image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ env.IMAGE_CONTEXT }}
+          file: ${{ env.IMAGE_FILE }}
+          push: ${{ inputs.push }}
+          load: ${{ !inputs.push }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          platforms: ${{ inputs.platforms }}
+          # The docker driver has no GHA cache.
+          cache-from: ${{ inputs.local-images == '' && 'type=gha' || '' }}
+          cache-to: ${{ inputs.local-images == '' && 'type=gha,mode=max' || '' }}
+
+      - name: Generate artifact attestation
+        if: inputs.push
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/0xPolygon/${{ inputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Save the docker image
+        if: ${{ !inputs.push }}
+        env:
+          IMAGE: ${{ inputs.image }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          # shellcheck disable=SC2086 # One tag per word.
+          docker save --output "${RUNNER_TEMP}/${IMAGE}.tar" ${TAGS}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.push }}
+        with:
+          name: setup-image-${{ inputs.image }}
+          path: ${{ runner.temp }}/${{ inputs.image }}.tar
+          retention-days: 7

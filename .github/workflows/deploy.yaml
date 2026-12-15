@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: 0 6 * * * # Run this workflow every day at 6 AM Paris time (UTC).
+    - cron: 0 4 * * * # 04:00 UTC, i.e. 6 AM Paris in summer (5 AM in winter), so the summary lands before the workday.
   workflow_dispatch:
 
 # Permissions required to pull images from GAR and GHCR.
@@ -26,56 +26,27 @@ env:
   DEVTOOLS_SLACK_ALERTS_CHANNEL_ID: C04DS0SG599
 
 jobs:
-  # Detect dependencies that have fallen behind their upstream releases. An
-  # upstream release is not a failure of this repo, so the job never fails the
-  # workflow — it reports the drift and the nightly summary relays it.
-  check-version-matrix:
+  changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    continue-on-error: true
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      # `continue-on-error` reports the job as successful, so the drift verdict
-      # has to travel to the summary as an output rather than a job result.
-      # Empty when an earlier step (pip install, extract-versions.py,
-      # generate-markdown.py) failed and `check` never ran — the summary treats
-      # that as "did not complete" rather than as "up to date".
-      outdated: ${{ steps.check.outputs.outdated }}
+      code: ${{ steps.changes.outputs.code }}
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
         with:
-          python-version: 3.13
+          persist-credentials: false
 
-      # Includes rumdl, which generate-markdown.py uses to align its tables.
-      - name: Install dependencies
-        run: pip install -r scripts/version-matrix/requirements.txt
-
-      - name: Generate version matrix
-        env:
-          # Only needs to read public releases, so the default token is enough.
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/version-matrix/extract-versions.py
-
-      - name: Generate markdown documentation
-        run: python3 scripts/version-matrix/generate-markdown.py
-
-      - name: Check the committed matrix is up to date
-        id: check
-        run: |
-          if [[ -n "$(git status --porcelain)" ]]; then
-            echo "outdated=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=version-matrix::Version matrix is outdated. Check the documentation at scripts/version-matrix to update it."
-            echo "❌ Version matrix is out of date:"
-            git diff --stat
-            git diff
-            exit 1
-          fi
-          echo "outdated=false" >> "$GITHUB_OUTPUT"
-          echo "✅ Version matrix is up to date"
+      - id: changes
+        uses: ./.github/actions/changes
+        with:
+          github_token: ${{ github.token }}
 
   run-without-args:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -85,6 +56,9 @@ jobs:
         with:
           docker_username: ${{ secrets.DOCKER_USERNAME }}
           docker_token: ${{ secrets.DOCKER_TOKEN }}
+
+      # Setup images this change touches, built once by build-images.yaml.
+      - uses: ./.github/actions/load-images
 
       - name: Deploy devnet
         run: |
@@ -109,6 +83,8 @@ jobs:
         if: always()
 
   list-ymls:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 1
     outputs:
@@ -141,7 +117,8 @@ jobs:
           echo "matrix=${matrix}" >> $GITHUB_OUTPUT
 
   run-with-args:
-    needs: [list-ymls]
+    needs: [changes, list-ymls]
+    if: needs.changes.outputs.code == 'true'
     name: run-with-${{ matrix.file.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -162,6 +139,23 @@ jobs:
         with:
           docker_username: ${{ secrets.DOCKER_USERNAME }}
           docker_token: ${{ secrets.DOCKER_TOKEN }}
+          # Keep in sync with save_cache in the cleanup step below.
+          restore_cache: ${{ !(github.ref == 'refs/heads/main' && matrix.file.name == 'heimdall-v2-bor') }}
+          # Only this devnet deploys pos-gateway, hosted on this registry.
+          gcp_extra_registries: ${{ matrix.file.name == 'additional-services' && 'europe-west3-docker.pkg.dev' || '' }}
+
+      # Setup images this change touches, built once by build-images.yaml.
+      - uses: ./.github/actions/load-images
+
+      # Forks get neither OIDC (private GAR) nor a GITHUB_TOKEN that can read the
+      # internal GHCR packages, so leave out the services that need them.
+      - name: Drop private images on forks
+        if: ${{ github.event.pull_request.head.repo.fork == true && matrix.file.name == 'additional-services' }}
+        run: |
+          yq -i '
+            del(.polygon_pos_package.additional_services[] | select(. == "pos_gateway"))
+            | del(.polygon_pos_package.participants[].el_bor_use_sequence_store)
+          ' ${{ matrix.file.path }}
 
       - name: Resolve perf gate
         id: perf
@@ -190,6 +184,12 @@ jobs:
         if: ${{ !contains(matrix.file.name, 'additional-services') }}
         with:
           l1_rpc: ${{ contains(matrix.file.name, 'anvil') && 'anvil' || 'el-1-geth-lighthouse' }}
+          pos_e2e_token: ${{ secrets.GH_TOKEN_POS_E2E_READ }}
+
+      # Nightly only, and only on the devnet where pos-gateway is deployed.
+      - uses: ./.github/actions/test/pos-gateway
+        if: ${{ matrix.file.name == 'additional-services' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        with:
           pos_e2e_token: ${{ secrets.GH_TOKEN_POS_E2E_READ }}
 
       - uses: ./.github/actions/perf
@@ -246,7 +246,7 @@ jobs:
           docker_token: ${{ secrets.DOCKER_TOKEN }}
 
       - name: Deploy L1 devnet
-        run: kurtosis run --enclave=${{ env.ENCLAVE_NAME }} --verbosity detailed --args-file ./.github/configs/nightly/external-l1/ethereum.yml --verbosity=DETAILED github.com/ethpandaops/ethereum-package@e0c96ff24829d91ced75b9ce0594e589e4b463e4 # 2026-02-17
+        run: kurtosis run --enclave=${{ env.ENCLAVE_NAME }} --verbosity detailed --args-file ./.github/configs/nightly/external-l1/ethereum.yml --verbosity=DETAILED github.com/ethpandaops/ethereum-package@58ea169e11461dc5bfd4a91bb03dce2873e252a1 # 2026-12-11, keep in sync with kurtosis.yml
 
       - name: Wait for L1 to be ready
         run: |
@@ -400,17 +400,66 @@ jobs:
         with:
           args_filename: cl-el-genesis
 
+  # Recap of the run (job durations, perf report) for every trigger, PRs
+  # included; workflow-summary below only pings Slack for scheduled runs.
+  run-summary:
+    runs-on: ubuntu-latest
+    if: always() && needs.changes.outputs.code == 'true'
+    needs:
+      - changes
+      - list-ymls
+      - run-without-args
+      - run-with-args
+      - test-e2e
+      - run-with-external-l1
+      - run-with-cl-el-genesis
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/perf-summary
+        with:
+          workflow_name: deploy
+          github_token: ${{ github.token }}
+
   workflow-summary:
     runs-on: ubuntu-latest
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     needs:
-      - check-version-matrix
+      - changes
+      - list-ymls
       - run-without-args
       - run-with-args
       - test-e2e
       - run-with-external-l1
       - run-with-cl-el-genesis
     steps:
+      - name: Build the Slack message
+        id: message
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          JOBS_API: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
+        run: |
+          # Links are a bonus: an API error must not cost the Slack message.
+          jobs=$(gh api --paginate "$JOBS_API" --jq '.jobs[]') || jobs=""
+
+          tests=$(jq -r '[.[].result]
+            | if index("failure") then "some tests failed ❌"
+              elif index("cancelled") or index("skipped") then "some tests were skipped ⚠️"
+              else "all tests passed ✅" end' <<< "$NEEDS")
+          # Per matrix leg, so the link lands on the leg that broke.
+          broken=$(jq -rs '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled")
+            | "<\(.html_url)|\(.name)>"] | join(", ")' <<< "$jobs")
+          [[ -n "$broken" ]] && tests+=" ($broken)"
+
+          echo "text=<$RUN_URL|Kurtosis POS Nightly>: $tests" >> "$GITHUB_OUTPUT"
+
       - uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
         with:
           token: ${{ secrets.SLACK_BOT_TOKEN }}
@@ -424,8 +473,30 @@ jobs:
                   "type": "section",
                   "text": {
                     "type": "mrkdwn",
-                    "text": "<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|Kurtosis POS Nightly>: ${{ contains(needs.*.result, 'failure') && 'some tests failed ❌' || (contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) && 'some tests were skipped ⚠️' || 'all tests passed ✅' }} | version matrix is ${{ needs.check-version-matrix.outputs.outdated == 'true' && 'outdated ❌, check the documentation at `scripts/version-matrix` to update it' || needs.check-version-matrix.outputs.outdated == 'false' && 'up to date ✅' || 'unknown ⚠️, the check failed before it could compare the matrix' }}"
+                    "text": ${{ toJSON(steps.message.outputs.text) }}
                   }
                 }
               ]
             }
+
+  # Check to require in the branch protection for this workflow: its jobs are
+  # skipped on docs-only pull requests, and a skipped matrix job never reports
+  # the per-entry names (run-with-all, snapshot (small, anvil)...) that a
+  # required check would wait for.
+  deploy-gate:
+    runs-on: ubuntu-latest
+    if: always()
+    permissions: {}
+    needs:
+      - changes
+      - list-ymls
+      - run-without-args
+      - run-with-args
+      - test-e2e
+      - run-with-external-l1
+      - run-with-cl-el-genesis
+    steps:
+      - name: Fail if a job failed or was cancelled
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e '[.[].result] | any(. == "failure" or . == "cancelled") | not' <<< "$NEEDS"

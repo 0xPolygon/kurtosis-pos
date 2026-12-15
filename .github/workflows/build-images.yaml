@@ -1,0 +1,105 @@
+name: build-images
+
+# Build, without pushing, the setup images whose build inputs changed (Dockerfile, copied
+# files, tag), under the tag the package pins, once per commit. Each image is built by build-image.yaml, the same workflow publish-images.yaml
+# pushes with, for linux/amd64 only, and uploaded as the setup-image-<image> artifact. The
+# deploy and snapshot jobs wait for this run and load the artifacts with
+# ./.github/actions/load-images: kurtosis only pulls an image that is missing from the
+# local docker daemon, so they run the images built here even before publish-images.yaml
+# has pushed them. Also fails when such an image does not bump its tag (in its Dockerfile)
+# and its pin.
+on:
+  # Same events as the deploy jobs that compare with a base commit. Keep it unfiltered:
+  # the devnet jobs wait for this run on every pull request and push to main.
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # List the images to build, as a JSON array.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.check.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch the base commit
+        id: base
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # On a push, the before commit is all zeros for a new branch and gone after a
+          # force push: compare with the parent commit instead.
+          if [[ "${BASE_SHA}" =~ ^0+$ ]] || ! git fetch --no-tags --depth=1 origin "${BASE_SHA}"; then
+            echo "::notice::Base commit ${BASE_SHA} is unavailable, comparing with the parent commit."
+            git fetch --no-tags --depth=2 origin "${GITHUB_SHA}"
+            BASE_SHA=$(git rev-parse "${GITHUB_SHA}^")
+          fi
+          echo "sha=${BASE_SHA}" >> "${GITHUB_OUTPUT}"
+
+      - name: Check the image tag bumps
+        id: check
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+        run: |
+          images=$(python3 scripts/setup-images/images.py check --base "${BASE_SHA}" | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))')
+          echo "Images to build: ${images}"
+          echo "images=${images}" >> "${GITHUB_OUTPUT}"
+
+  pos-contract-deployer:
+    needs: [check]
+    if: ${{ contains(fromJSON(needs.check.outputs.images), 'pos-contract-deployer') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      image: pos-contract-deployer
+      push: false
+      platforms: linux/amd64
+
+  pos-solc:
+    needs: [check]
+    if: ${{ contains(fromJSON(needs.check.outputs.images), 'pos-solc') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      image: pos-solc
+      push: false
+      platforms: linux/amd64
+
+  # The builder copies the compilers from the pos-solc tag it pins: when both change, that
+  # tag only exists in the pos-solc artifact. !failure() lets it run when pos-solc is skipped.
+  pos-el-genesis-builder:
+    needs: [check, pos-solc]
+    if: ${{ !cancelled() && !failure() && contains(fromJSON(needs.check.outputs.images), 'pos-el-genesis-builder') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      image: pos-el-genesis-builder
+      push: false
+      platforms: linux/amd64
+      local-images: ${{ contains(fromJSON(needs.check.outputs.images), 'pos-solc') && 'pos-solc' || '' }}
+
+  pos-validator-config-generator:
+    needs: [check]
+    if: ${{ contains(fromJSON(needs.check.outputs.images), 'pos-validator-config-generator') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-image.yaml
+    with:
+      image: pos-validator-config-generator
+      push: false
+      platforms: linux/amd64
