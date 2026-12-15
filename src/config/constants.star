@@ -107,7 +107,7 @@ CL_CHAIN_ID = "heimdall-" + EL_CHAIN_ID  # follows "heimdall-<el_chain_id>"
 EL_SPRINT_DURATION = 16
 EL_SPAN_DURATION = EL_SPRINT_DURATION * 8
 
-ADMIN_BALANCE_ETH = math.pow(10, 18)
+ADMIN_BALANCE_ETH = math.pow(10, 9)
 VALIDATORS_BALANCE_ETH = math.pow(10, 4)
 
 CL_CLIENT_CONFIG_PATH = "/etc/cl"
