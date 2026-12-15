@@ -4,7 +4,7 @@
 # The archive node syncs from genesis against the existing validators.
 #
 # Prerequisites:
-#   1. A running devnet (e.g. `kurtosis run --enclave pos --args-file .github/configs/large-v263.yml .`)
+#   1. A running devnet (e.g. `kurtosis run --enclave pos --args-file .github/configs/large.yml .`)
 #   2. Export genesis and contract artifacts:
 #
       #  mkdir -p static_files/archive-sync
@@ -21,7 +21,7 @@
       #    && mv tmp.json static_files/archive-sync/l2-el-genesis.json
 
 # Usage:
-  # kurtosis run --enclave pos --args-file .github/configs/archive-sync.yml .
+  # kurtosis run --enclave pos --args-file static_files/archive-sync/archive-sync.yml .
 #
 # IMPORTANT: existing_participants must list ALL participants from the original
 # deployment in the same order. This ensures the new archive node gets a unique
