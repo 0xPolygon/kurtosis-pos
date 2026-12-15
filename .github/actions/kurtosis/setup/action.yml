@@ -206,15 +206,29 @@ runs:
       run: |
         echo "Loading cached images..."
         if [[ -d "$CACHE_FOLDER" ]]; then
+          pids=()
+          tars=()
           for image_tar in "$CACHE_FOLDER"/*.tar; do
             if [[ -f "$image_tar" ]]; then
-              {
-                docker load -i "$image_tar"
-              } &
+              docker load -i "$image_tar" &
+              pids+=("$!")
+              tars+=("$image_tar")
             fi
           done
-          wait
-          echo "Cached images loaded successfully"
+          # A failed load is not fatal, the pull below fetches the missing image. Wait per PID
+          # (a plain wait returns 0) so a broken cache entry is visible.
+          failed=0
+          for i in "${!pids[@]}"; do
+            if ! wait "${pids[$i]}"; then
+              echo "::warning::Failed to load ${tars[$i]##*/}, the image will be pulled"
+              failed=$((failed + 1))
+            fi
+          done
+          if [[ "$failed" -eq 0 ]]; then
+            echo "Cached images loaded successfully"
+          else
+            echo "$failed cached image tarball(s) failed to load"
+          fi
         fi
 
     # Forks get no OIDC token.
