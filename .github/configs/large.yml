@@ -11,6 +11,16 @@ polygon_pos_package:
       el_type: bor
       el_image: ghcr.io/0xpolygon/bor:v2.7.2
 
+    # Bor archive node — fixed build. Listed first among the RPC nodes: main.star runs the L2
+    # contract deploys on the first RPC node, which must keep historical state (a witness-synced
+    # RPC is stateless).
+    - kind: rpc
+      count: 1
+      el_bor_archive_mode: true
+      cl_type: heimdall-v2
+      el_type: bor
+      el_image: ghcr.io/0xpolygon/bor:v2.7.2
+
     # RPC nodes — same fixed build to validate the fix end-to-end.
     - kind: rpc
       count: 1
@@ -26,13 +36,6 @@ polygon_pos_package:
     #   el_type: bor
     #   el_image: ghcr.io/0xpolygon/bor:v2.7.2
 
-    # Bor archive node — fixed build.
-    - kind: rpc
-      count: 1
-      el_bor_archive_mode: true
-      cl_type: heimdall-v2
-      el_type: bor
-      el_image: ghcr.io/0xpolygon/bor:v2.7.2
   additional_services:
     - bridge_spammer
     - observability
