@@ -4,7 +4,7 @@
 # The archive node syncs from genesis against the existing validators.
 #
 # Prerequisites:
-#   1. A running devnet (e.g. `kurtosis run --enclave pos --args-file .github/configs/large.yml .`)
+#   1. A running devnet with the participants listed in existing_participants below (8 validators, 4 RPCs).
 #   2. Export genesis and contract artifacts:
 #
       #  mkdir -p static_files/archive-sync
