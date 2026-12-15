@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Saves exactly the images of modified-images.txt and images.txt into $CACHE_FOLDER, one tar per
+# Saves exactly the images of modified-images.txt, gar-images.txt and images.txt into $CACHE_FOLDER, one tar per
 # image ID. Consumer-built images and the leftovers of a fallback restore never get in: the folder
 # is emptied first because a fallback restore filled it. Fails if any image or any save fails.
 # Run from the kurtosis-pos checkout, after the images are pulled.
@@ -20,7 +20,7 @@ while IFS= read -r image; do
   }
   echo "$id $image" >> "$RUNNER_TEMP/image-ids.txt"
 done < <({
-  cat modified-images.txt
+  cat modified-images.txt gar-images.txt
   awk '!/^[[:space:]]*(#|$)/ {print ($2 != "" ? $2 : $1)}' .github/actions/kurtosis/setup/images.txt
 } | sort -u)
 

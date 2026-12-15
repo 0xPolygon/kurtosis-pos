@@ -9,6 +9,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/repo/.github/actions/kurtosis/setup" "$work/tmp"
 cp "$script/images.txt" "$work/repo/.github/actions/kurtosis/setup/images.txt"
 printf '%s\n' registry.example/a:1 registry.example/b:1 > "$work/repo/modified-images.txt"
+printf '%s\n' gar.example/public/c:1 > "$work/repo/gar-images.txt"
 
 # Both names of one line share an ID, so they must end up in one tar.
 cat > "$work/bin/docker" << 'EOF'
@@ -41,7 +42,7 @@ fail() {
 }
 
 run X=1 || fail "a clean save must succeed"
-expected=$(($(grep -cvE '^\s*(#|$)' "$work/repo/.github/actions/kurtosis/setup/images.txt") + 2))
+expected=$(($(grep -cvE '^\s*(#|$)' "$work/repo/.github/actions/kurtosis/setup/images.txt") + 3))
 count=$(find "$work/out" -name '*.tar' | wc -l)
 [[ "$count" -eq "$expected" ]] || fail "expected $expected tars, got $count"
 
