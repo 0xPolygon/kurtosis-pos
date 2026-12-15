@@ -63,20 +63,32 @@ jobs:
           cache_key: ${{ env.CACHE_KEY }}
           cache_mode: image-list
 
-      - name: Check the entry was restored and the images loaded
+      - name: Check the entry was restored and its tarballs load
         env:
           CACHE_HIT: ${{ steps.setup.outputs.cache-hit }}
+          CACHE_FOLDER: ${{ runner.temp }}/docker-images
         run: |
           if [ "$CACHE_HIT" != "true" ]; then
             echo "::error::The saved entry was not restored on its exact key"
             exit 1
           fi
-          # The setup action pulls what is missing, so check the cache step loaded them first.
-          missing=0
-          while read -r image; do
-            if ! docker image inspect "$image" > /dev/null 2>&1; then
-              echo "::error::Image $image is not loaded"
-              missing=1
-            fi
-          done < <(cat modified-images.txt; awk '!/^#/ && NF {print $NF}' .github/actions/kurtosis/setup/images.txt)
-          exit "$missing"
+          # cache-hit only proves the restore. The setup action ignores a failed docker load and
+          # pulls what is missing, so load every restored tarball again and fail on any error.
+          tars=("$CACHE_FOLDER"/*.tar)
+          if [ ! -f "${tars[0]}" ]; then
+            echo "::error::No tarball restored in $CACHE_FOLDER"
+            exit 1
+          fi
+          # One tarball per distinct image ID of the lists.
+          expected=$(
+            while read -r image; do docker image inspect --format '{{.Id}}' "$image"; done \
+              < <(cat modified-images.txt; awk '!/^#/ && NF {print $NF}' .github/actions/kurtosis/setup/images.txt) \
+              | sort -u | wc -l
+          )
+          if [ "${#tars[@]}" -ne "$expected" ]; then
+            echo "::error::Restored ${#tars[@]} tarballs, expected $expected"
+            exit 1
+          fi
+          for tar in "${tars[@]}"; do
+            docker load -i "$tar"
+          done
