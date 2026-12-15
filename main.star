@@ -22,7 +22,17 @@ def run(plan, args):
     ) = input_parser.input_parser(plan, args)
 
     participants = polygon_pos_args.get("participants")
-    validator_accounts = get_validator_accounts(participants)
+    existing_participants = dev_args.get("existing_participants", [])
+
+    # Build the full participant list: existing (not deployed) + new (deployed).
+    all_participants_config = existing_participants + participants
+    participant_start_index = math.sum(
+        [p.get("count", 1) for p in existing_participants]
+    )
+
+    validator_accounts = get_validator_accounts(all_participants_config)
+    if participant_start_index == 0 and len(validator_accounts) == 0:
+        fail("There must be at least one validator among the participants!")
     l2_network_params = polygon_pos_args.get("network_params")
     admin_private_key = hex.normalize(l2_network_params.get("admin_private_key"))
     admin_address = wallet.derive_address_from_private_key(
@@ -134,8 +144,8 @@ def run(plan, args):
     # Deploy network participants.
     participants_count = math.sum([p.get("count") for p in participants])
     plan.print(
-        "Launching a Polygon PoS devnet with {} participants, including {} validators, and the following network params: {}".format(
-            participants_count, len(validator_accounts), participants
+        "Launching {} new participant(s) (start index: {}) with the following network params: {}".format(
+            participants_count, participant_start_index, participants
         )
     )
     # The sequence store must exist before the bor nodes start: their
@@ -148,34 +158,46 @@ def run(plan, args):
 
     l2_context = el_cl_launcher.launch(
         plan,
-        participants,
+        all_participants_config,
         polygon_pos_args,
         l2_el_genesis_artifact,
         l2_cl_genesis_artifact,
         l1_context.rpc_url,
+        participant_start_index,
     )
-    # Forge pins its fork block and reads state there; a non-archive validator keeps
-    # only the latest trie in memory, so prefer an RPC node for the L2 deploys.
-    rpc_participants = [
-        p
-        for p in l2_context.all_participants
-        if p.kind == constants.PARTICIPANT_KIND.rpc
-    ]
-    l2_rpc_url = (rpc_participants or l2_context.all_participants)[
-        0
-    ].el_context.rpc_http_url
+    # When adding participants to an already-running enclave, the L2 bridge
+    # contracts have already been deployed on the existing chain — their
+    # addresses arrive via `dev.matic_contract_addresses_filepath`. Skip the
+    # re-deploy: `l2_context.all_participants[0]` resolves to the freshly-
+    # launched (unsynced) participant, so forge script would fail to read
+    # existing contract state, and even if it could, re-deploying the bridge
+    # at fresh addresses would invalidate the running L2 chain's bridge
+    # state. Reuse the supplied addresses artifact for downstream services.
+    if len(existing_participants) > 0:
+        contract_addresses_artifact = l1_contract_addresses_artifact
+    else:
+        # Forge pins its fork block and reads state there; a non-archive validator keeps
+        # only the latest trie in memory, so prefer an RPC node for the L2 deploys.
+        rpc_participants = [
+            p
+            for p in l2_context.all_participants
+            if p.kind == constants.PARTICIPANT_KIND.rpc
+        ]
+        l2_rpc_url = (rpc_participants or l2_context.all_participants)[
+            0
+        ].el_context.rpc_http_url
 
-    contract_addresses_artifact = contracts.deploy_l2_contracts(
-        plan,
-        polygon_pos_args,
-        dev_args,
-        l1_context.rpc_url,
-        l2_rpc_url,
-        admin_private_key,
-        admin_address,
-        validator_accounts,
-        l1_contract_addresses_artifact,
-    )
+        contract_addresses_artifact = contracts.deploy_l2_contracts(
+            plan,
+            polygon_pos_args,
+            dev_args,
+            l1_context.rpc_url,
+            l2_rpc_url,
+            admin_private_key,
+            admin_address,
+            validator_accounts,
+            l1_contract_addresses_artifact,
+        )
 
     # Deploy additional services.
     additional_services_launcher.launch(
@@ -201,8 +223,5 @@ def get_validator_accounts(participants):
                 account = prefunded_accounts[id]
                 validator_accounts.append(account)
             id += 1
-
-    if len(validator_accounts) == 0:
-        fail("There must be at least one validator among the participants!")
 
     return validator_accounts

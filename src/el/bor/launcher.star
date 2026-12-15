@@ -22,12 +22,32 @@ def launch(
     cl_ws_rpc_urls,
     el_account,
     el_static_nodes,
+    el_validator_rpc_urls,
     container_proc_manager_artifact,
     ethstats_server_params,
 ):
     ethstats_server_secret = ""
     if ethstats_server_params:
         ethstats_server_secret = ethstats_server_params.get("ws_secret")
+
+    # Resolve bp-rpc-endpoints for the relayer. If the participant did not
+    # provide an explicit override, default to every validator EL service in
+    # the cluster (in-cluster DNS, http, port 8545). Pre-render as a TOML list
+    # literal so the template body stays simple.
+    enable_private_tx_relay = participant.get("el_bor_enable_private_tx_relay")
+    accept_private_tx = participant.get("el_bor_accept_private_tx")
+    bp_endpoints = list(participant.get("el_bor_private_tx_bp_endpoints") or [])
+    if enable_private_tx_relay and len(bp_endpoints) == 0:
+        bp_endpoints = list(el_validator_rpc_urls)
+    if enable_private_tx_relay and len(bp_endpoints) == 0:
+        fail(
+            "Participant '{}' has el_bor_enable_private_tx_relay=True but no validator EL nodes are present in the network and no el_bor_private_tx_bp_endpoints override was provided.".format(
+                el_node_name
+            )
+        )
+    bp_rpc_endpoints_toml = (
+        "[" + ", ".join(['"{}"'.format(u) for u in bp_endpoints]) + "]"
+    )
 
     # Bor supports comma-separated Heimdall endpoints natively via
     # eth/ethconfig/config.go::parseURLs — the [heimdall].url field
@@ -36,6 +56,23 @@ def launch(
     # same string as the pre-multi-Heimdall code path.
     cl_api_url = ",".join(cl_api_urls) if cl_api_urls else ""
     cl_ws_rpc_url = ",".join(cl_ws_rpc_urls) if cl_ws_rpc_urls else ""
+
+    # Extra bor CLI flags from the participant, appended verbatim to the
+    # `bor server` command where they take precedence over config.toml. This is
+    # an escape hatch for flags the package does not model as first-class
+    # fields (e.g. --p2p.nosnap, --miner.disable-pending-block, --grpc.token).
+    # Provide a list of already-split tokens, e.g.
+    #   el_bor_extra_args:
+    #     - "--p2p.nosnap"
+    #     - "--grpc.addr"
+    #     - "0.0.0.0:3131"
+    # Tokens are space-joined; values containing spaces are not supported (use
+    # a dedicated participant field or genesis override for those). They are
+    # interpolated UNESCAPED into the `sh -c` command below — same trust model
+    # as static_nodes / bp_rpc_endpoints_toml: operator-authored devnet config,
+    # not untrusted input. Do not feed externally-sourced values here.
+    el_extra_args = participant.get("el_bor_extra_args") or []
+    extra_args_str = " ".join([str(a) for a in el_extra_args])
 
     bor_node_config_artifact = plan.render_templates(
         name="{}-config".format(el_node_name),
@@ -80,6 +117,10 @@ def launch(
                         constants.SEQSTORE_GRPC_PORT_NUMBER,
                     ),
                     "ethstats_server_secret": ethstats_server_secret,
+                    # relay (private tx)
+                    "accept_private_tx": accept_private_tx,
+                    "enable_private_tx_relay": enable_private_tx_relay,
+                    "bp_rpc_endpoints_toml": bp_rpc_endpoints_toml,
                     # ports
                     "rpc_port_number": shared.RPC_PORT_NUMBER,
                     "ws_port_number": shared.WS_PORT_NUMBER,
@@ -103,43 +144,52 @@ def launch(
         "mkdir -p {}".format(BOR_APP_DATA_FOLDER_PATH),
         "cp /opt/data/keys/nodekey {}/nodekey".format(BOR_APP_DATA_FOLDER_PATH),
         "cp -r /opt/data/keys/keystore {}".format(BOR_APP_DATA_FOLDER_PATH),
-        # Start bor using the container proc manager script.
-        "/usr/local/share/container-proc-manager.sh bor server --config {}/config.toml".format(
-            BOR_CONFIG_FOLDER_PATH
+        # Start bor using the container proc manager script. el_bor_extra_args
+        # (if any) are appended after --config so they override config.toml.
+        "/usr/local/share/container-proc-manager.sh bor server --config {}/config.toml{}".format(
+            BOR_CONFIG_FOLDER_PATH,
+            " " + extra_args_str if extra_args_str else "",
         ),
     ]
+
+    # bor's gRPC server is ALWAYS exposed on the enclave network: heimdall dials
+    # bor over gRPC by default (app.toml bor_grpc_flag = "true", kurtosis-pos
+    # #631), so every bor node must publish its gRPC port (config.toml binds it
+    # to 0.0.0.0). DEVNET-ONLY: this is bor's unauthenticated plaintext gRPC admin
+    # API (bor PR #2078 hardens it to loopback by default in production).
+    el_ports = {
+        shared.RPC_PORT_ID: PortSpec(
+            number=shared.RPC_PORT_NUMBER,
+            application_protocol="http",
+        ),
+        shared.WS_PORT_ID: PortSpec(
+            number=shared.WS_PORT_NUMBER,
+            application_protocol="ws",
+        ),
+        shared.DISCOVERY_PORT_ID: PortSpec(
+            number=shared.DISCOVERY_PORT_NUMBER,
+            application_protocol="http",
+        ),
+        shared.METRICS_PORT_ID: PortSpec(
+            number=shared.METRICS_PORT_NUMBER,
+            application_protocol="http",
+        ),
+        shared.PPROF_PORT_ID: PortSpec(
+            number=shared.PPROF_PORT_NUMBER,
+            application_protocol="http",
+        ),
+        shared.GRPC_PORT_ID: PortSpec(
+            number=shared.GRPC_PORT_NUMBER,
+            application_protocol="grpc",
+        ),
+    }
 
     return plan.add_service(
         name=el_node_name,
         config=ServiceConfig(
             image=participant.get("el_image"),
             # All port checks are disabled, see the comment above.
-            ports={
-                shared.RPC_PORT_ID: PortSpec(
-                    number=shared.RPC_PORT_NUMBER,
-                    application_protocol="http",
-                ),
-                shared.WS_PORT_ID: PortSpec(
-                    number=shared.WS_PORT_NUMBER,
-                    application_protocol="ws",
-                ),
-                shared.DISCOVERY_PORT_ID: PortSpec(
-                    number=shared.DISCOVERY_PORT_NUMBER,
-                    application_protocol="http",
-                ),
-                shared.METRICS_PORT_ID: PortSpec(
-                    number=shared.METRICS_PORT_NUMBER,
-                    application_protocol="http",
-                ),
-                shared.PPROF_PORT_ID: PortSpec(
-                    number=shared.PPROF_PORT_NUMBER,
-                    application_protocol="http",
-                ),
-                shared.GRPC_PORT_ID: PortSpec(
-                    number=shared.GRPC_PORT_NUMBER,
-                    application_protocol="grpc",
-                ),
-            },
+            ports=el_ports,
             files={
                 # app data
                 BOR_APP_DATA_FOLDER_PATH: Directory(

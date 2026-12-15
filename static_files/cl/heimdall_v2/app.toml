@@ -243,16 +243,23 @@ max-txs = -1
 # RPC endpoint for ethereum chain
 eth_rpc_url = "{{.l1_rpc_url}}"
 
-# RPC endpoint for bor chain
-bor_rpc_url = "{{.el_rpc_url}}"
+# RPC endpoint(s) for bor chain. Accepts a comma-separated, priority-ordered
+# list for heimdall-v2 bor-endpoint failover (#605); a single URL keeps the
+# previous single-endpoint behavior. Rendered from the participant's
+# cl_bor_rpc_urls (when set) or the co-located bor EL RPC URL.
+bor_rpc_url = "{{.bor_rpc_url}}"
 
 # GRPC flag for bor chain
-# Enabled by default — gRPC transport for heimdall → bor comms (lower extendVote latency
-# vs HTTP). To revert to HTTP, set this to "false".
-bor_grpc_flag = "true"
+# gRPC transport for heimdall → bor comms (lower extendVote latency vs HTTP).
+# Rendered "true" only when the paired bor version is >= 2.8.3; "false" (HTTP
+# via bor_rpc_url) otherwise — bor < 2.8.3 lacks #2194's GetBlockInfoInBatch +
+# full proto-Header, which breaks heimdall's gRPC milestone path and stalls
+# span rotation. See the heimdall_v2 launcher (bor-version gate).
+bor_grpc_flag = "{{.bor_grpc_flag}}"
 
-# GRPC endpoint for bor chain
-bor_grpc_url = "{{.el_grpc_url}}"
+# GRPC endpoint for bor chain. Empty when bor_grpc_flag is "false":
+# heimdall short-circuits gRPC init when the flag is off, so no endpoint is dialed.
+bor_grpc_url = "{{.bor_grpc_url}}"
 
 # RPC endpoint for cometBFT
 comet_bft_rpc_url = "http://0.0.0.0:{{.rpc_port_number}}"
@@ -279,9 +286,20 @@ sh_stake_update_interval = "3h0m0s"
 sh_checkpoint_ack_interval = "30m0s"
 sh_max_depth_duration = "24h0m0s"
 
-#### gas price configs (EIP-1559) ####
-main_chain_gas_fee_cap = "500000000000"
-main_chain_gas_tip_cap = "10000000000"
+#### L1 (main chain) gas config ####
+# Deliberately omitted so every heimdall-v2 release falls back to its own
+# binary defaults.  heimdall-v2 loads this section with
+# viper.UnmarshalExact, so any key unknown to the running release is FATAL
+# at startup ("'custom' has invalid keys: ..."), and v0.9.0 (PR #532)
+# renamed the gas keys:
+#   <= v0.8.x: main_chain_gas_limit / main_chain_max_gas_price
+#              (both fall back to defaults when absent; the gas limit was
+#              unused outside config plumbing)
+#   >= v0.9.0: main_chain_gas_fee_cap / main_chain_gas_tip_cap (EIP-1559;
+#              configuredGasCaps() defaults to 500 gwei / 10 gwei when
+#              absent — identical to the values main pinned explicitly)
+# Setting either generation of keys here would crash the other generation,
+# so no version-spanning template can pin them statically.
 
 ##### Timeout Config #####
 no_ack_wait_time = "30m0s"

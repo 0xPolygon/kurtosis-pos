@@ -35,6 +35,8 @@ def generate(
     producing_validators = [
         v for v in validator_data.validator_set if v["val_id"] in producer_id_set
     ]
+    if network_params.get("rio_fork_block") == 0:
+        producing_validators = producing_validators[:1]
 
     # Keep `producer_count` at the full validator set size so the legacy
     # `selectNextProducers` early-returns all validators for any pre-Rio span

@@ -26,6 +26,12 @@ POLYGON_POS_PARAMS = {
         "el_bor_sync_with_witness",  # Enable bor to sync new blocks using witnesses.
         "el_bor_stateless_parallel_import",  # Enable bor to use parallel import in stateless mode.
         "el_bor_archive_mode",  # Run bor with gcmode=archive for full historical state retention.
+        "el_bor_accept_private_tx",  # BP: accept eth_sendRawTransactionPrivate from a relayer.
+        "el_bor_enable_private_tx_relay",  # Relayer: enable [relay] enable-private-tx + suppress public gossip.
+        "el_bor_private_tx_bp_endpoints",  # Relayer: optional override of bp-rpc-endpoints (defaults to all validator EL urls).
+        "el_bor_extra_args",  # Escape hatch: extra bor CLI flags appended to `bor server` (override config.toml).
+        "cl_failover",  # Pass every CL endpoint to bor's [heimdall].url so MultiHeimdallClient cascades on failure.
+        "cl_bor_rpc_urls",  # Comma-separated bor RPC URL list for heimdall app.toml bor_rpc_url (>= 2 = #605 failover). Empty = single default endpoint.
         "el_bor_use_sequence_store",  # Render bor's [sequencer] section against the enclave sequence store.
         "el_bor_enable_import_src",  # Enable bor's pipelined state root computation during block import.
         "count",
@@ -144,6 +150,7 @@ DEV_PARAMS = [
     "l2_el_genesis_filepath",
     "l2_cl_genesis_filepath",
     "matic_contract_addresses_filepath",
+    "existing_participants",  # list, describes already-running participants for correct indexing and peer discovery
 ]
 
 
@@ -170,7 +177,6 @@ def sanity_check_polygon_args(plan, input_args):
 
     participants = input_args.get("participants")
     _validate_participants_count(participants)
-    _validate_participants_have_validator(participants)
     _validate_participants_have_producing_validator(participants)
     for p in participants:
         _validate_participant(p)
@@ -351,30 +357,30 @@ def _validate_list_of_dict(input_args, category):
                     )
 
 
-def _validate_participants_have_validator(participants):
-    for p in participants:
-        if (
-            p.get("kind") == constants.PARTICIPANT_KIND.validator
-            and p.get("count", 0) > 0
-        ):
-            return
-    fail("At least one validator participant is required.")
-
-
 def _validate_participants_have_producing_validator(participants):
     # Stateless-sync validators (el_bor_sync_with_witness=true) have no bor
-    # [miner] block and can't seal new blocks. At least one validator must run
-    # in normal mode, otherwise the chain has no producers and deadlocks.
+    # [miner] block and can't seal new blocks. When validators are being
+    # added, at least one must run in normal mode, otherwise the chain has
+    # no producers and deadlocks.
+    #
+    # If no validators are in the new participants list, this is an
+    # extend-enclave call (e.g. attaching an archive RPC); the producing
+    # validator is already running in `dev.existing_participants`, and the
+    # "must have a validator" guard in main.star covers the initial-deploy
+    # case where neither list has a validator.
+    has_validator = False
     for p in participants:
         if (
             p.get("kind") == constants.PARTICIPANT_KIND.validator
             and p.get("count", 0) > 0
-            and not p.get("el_bor_sync_with_witness")
         ):
-            return
-    fail(
-        "At least one validator participant must have `el_bor_sync_with_witness: false` so the network has a block producer."
-    )
+            has_validator = True
+            if not p.get("el_bor_sync_with_witness"):
+                return
+    if has_validator:
+        fail(
+            "At least one validator participant must have `el_bor_sync_with_witness: false` so the network has a block producer."
+        )
 
 
 def _validate_participants_count(participants):
@@ -418,6 +424,35 @@ def _validate_participant(p):
             fail(
                 'The "el_bor_stateless_parallel_import" parameter can only be enabled when "el_bor_sync_with_witness" is set to true.'
             )
+
+    # el_bor_extra_args must be a list of string tokens — a bare string would be
+    # iterated character-by-character when joined into the bor command.
+    extra_args = p.get("el_bor_extra_args")
+    if extra_args and type(extra_args) != type([]):
+        fail(
+            '"el_bor_extra_args" must be a list of CLI-flag tokens, e.g. ["--p2p.nosnap"]; got {}.'.format(
+                type(extra_args)
+            )
+        )
+
+    # Setting an explicit bp-rpc-endpoints override only makes sense on a relayer.
+    # Catch the typo where someone provides endpoints but forgets to enable the relay.
+    if p.get("el_bor_private_tx_bp_endpoints") and not p.get(
+        "el_bor_enable_private_tx_relay"
+    ):
+        fail(
+            '"el_bor_private_tx_bp_endpoints" is set but "el_bor_enable_private_tx_relay" is False — endpoints would be ignored.'
+        )
+
+    # Relayer and BP are distinct roles — a relayer's job is to forward private
+    # txs to BPs, not be one. Combining the two would also make the launcher's
+    # validator-readiness wait deadlock on its own service.
+    if p.get("kind") == constants.PARTICIPANT_KIND.validator and p.get(
+        "el_bor_enable_private_tx_relay"
+    ):
+        fail(
+            '"el_bor_enable_private_tx_relay" is only valid on rpc-kind participants; the relayer is a separate role from the block producer.'
+        )
 
 
 def _validate_validator_config_generator_image(plan, image, heimdall_v2_image):

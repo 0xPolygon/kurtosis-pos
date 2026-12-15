@@ -7,6 +7,19 @@ def test_sanity_check_valid_config(plan):
     sanity_check.sanity_check_polygon_args(plan, input_parser.POLYGON_POS_PACKAGE_ARGS)
 
 
+def test_sanity_check_with_invalid_el_type(plan):
+    participant = input_parser.POLYGON_POS_PARTICIPANT | {
+        "el_type": "geth",
+    }
+    args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
+        "participants": [participant],
+    }
+    expect.fails(
+        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        'Invalid "el_type" attribute: "geth"',
+    )
+
+
 # Erigon was removed as a supported EL client; pin the rejection so it can't
 # silently creep back into VALID_EL_CLIENTS.
 def test_sanity_check_rejects_erigon_el_type(plan):
@@ -164,4 +177,80 @@ def test_sanity_check_with_pos_gateway_params_but_pos_gateway_not_deployed(plan)
     expect.fails(
         lambda: sanity_check.sanity_check_polygon_args(plan, args),
         "`pos_gateway_params` must be empty when pos_gateway is not deployed.",
+    )
+
+
+def test_sanity_check_with_private_tx_endpoints_without_relay(plan):
+    participant = input_parser.POLYGON_POS_PARTICIPANT | {
+        "el_type": constants.EL_TYPE.bor,
+        "el_bor_enable_private_tx_relay": False,
+        "el_bor_private_tx_bp_endpoints": ["http://bp:8545"],
+    }
+    args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
+        "participants": [participant],
+    }
+    expect.fails(
+        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        '"el_bor_private_tx_bp_endpoints" is set but "el_bor_enable_private_tx_relay" is False',
+    )
+
+
+def test_sanity_check_with_private_tx_relay_on_validator(plan):
+    participant = input_parser.POLYGON_POS_PARTICIPANT | {
+        "kind": constants.PARTICIPANT_KIND.validator,
+        "el_type": constants.EL_TYPE.bor,
+        "el_bor_enable_private_tx_relay": True,
+    }
+    args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
+        "participants": [participant],
+    }
+    expect.fails(
+        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        '"el_bor_enable_private_tx_relay" is only valid on rpc-kind participants',
+    )
+
+
+def test_sanity_check_with_private_tx_relay_topology(plan):
+    bp = input_parser.POLYGON_POS_PARTICIPANT | {
+        "el_type": constants.EL_TYPE.bor,
+        "el_bor_accept_private_tx": True,
+    }
+    relayer = input_parser.POLYGON_POS_PARTICIPANT | {
+        "kind": constants.PARTICIPANT_KIND.rpc,
+        "el_type": constants.EL_TYPE.bor,
+        "el_bor_enable_private_tx_relay": True,
+    }
+    args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
+        "participants": [bp, relayer],
+    }
+    sanity_check.sanity_check_polygon_args(plan, args)
+
+
+def test_sanity_check_with_bor_extra_args(plan):
+    participant = input_parser.POLYGON_POS_PARTICIPANT | {
+        "el_type": constants.EL_TYPE.bor,
+        "el_bor_extra_args": [
+            "--p2p.nosnap",
+            "--miner.disable-pending-block",
+            "--grpc.addr",
+            "0.0.0.0:3131",
+        ],
+    }
+    args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
+        "participants": [participant],
+    }
+    sanity_check.sanity_check_polygon_args(plan, args)
+
+
+def test_sanity_check_with_bor_extra_args_not_a_list(plan):
+    participant = input_parser.POLYGON_POS_PARTICIPANT | {
+        "el_type": constants.EL_TYPE.bor,
+        "el_bor_extra_args": "--p2p.nosnap",
+    }
+    args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
+        "participants": [participant],
+    }
+    expect.fails(
+        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        '"el_bor_extra_args" must be a list of CLI-flag tokens',
     )

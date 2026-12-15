@@ -7,6 +7,7 @@ DEV_ARGS = {
     "l1_backend": constants.L1_BACKEND.ethereum_package,
     "should_deploy_l1": True,
     "should_deploy_matic_contracts": True,
+    "existing_participants": [],
 }
 
 
@@ -92,6 +93,12 @@ POLYGON_POS_PARTICIPANT = {
     "cl_indexer_pruning_enabled": constants.CL_INDEXER_PRUNING_ENABLED,
     "el_type": constants.EL_TYPE.bor,
     "el_image": constants.IMAGES.get("l2_el_bor_image"),
+    # cl_bor_rpc_urls: comma-separated, priority-ordered list of bor RPC URLs
+    # rendered into heimdall app.toml's `bor_rpc_url`. >= 2 endpoints enable
+    # heimdall-v2's bor-endpoint failover (heimdall-v2 #605; helper/
+    # bor_failover_config.go parseURLs comma-splits this field). Empty (default)
+    # keeps the previous single-endpoint behavior (the co-located bor EL).
+    "cl_bor_rpc_urls": "",
     "count": 1,
 }
 
@@ -100,6 +107,29 @@ POLYGON_POS_EL_BOR_PARTICIPANT = {
     "el_bor_sync_with_witness": False,
     "el_bor_stateless_parallel_import": False,
     "el_bor_archive_mode": False,
+    # Bor private-transaction relay flags. See:
+    #   eth/relay/CLAUDE.md, internal/cli/server/flags.go (relay.* + accept-private-tx)
+    # accept_private_tx: BP-side. Allows this node to receive eth_sendRawTransactionPrivate
+    # from a relayer (sets [jsonrpc] accept-private-tx).
+    "el_bor_accept_private_tx": False,
+    # enable_private_tx_relay: relayer-side. Adds the [relay] block (enable-private-tx
+    # + bp-rpc-endpoints) so this node accepts user-facing eth_sendRawTransactionPrivate,
+    # suppresses devp2p gossip for those tx hashes, and forwards privately to the BPs.
+    "el_bor_enable_private_tx_relay": False,
+    # bp_rpc_endpoints: optional override. When relay is enabled and this list is empty,
+    # bor.launcher fills it with the in-cluster RPC URLs of all validator EL nodes.
+    "el_bor_private_tx_bp_endpoints": [],
+    # el_bor_extra_args: escape hatch for arbitrary bor CLI flags not modelled
+    # as first-class fields. A list of already-split tokens appended verbatim to
+    # `bor server` (after --config, so they override config.toml). E.g.
+    #   ["--p2p.nosnap", "--miner.disable-pending-block", "--grpc.addr", "0.0.0.0:3131"].
+    # Bor only; tokens with embedded spaces are not supported.
+    "el_bor_extra_args": [],
+    # When True, the EL-CL launcher passes the bor process every CL
+    # participant's REST API + WS URLs (own first, then every other) so
+    # bor's MultiHeimdallClient cascades when the primary fails. See
+    # src/el_cl_launcher.star pass 2.
+    "cl_failover": False,
     "el_bor_use_sequence_store": False,
     "el_bor_enable_import_src": False,
 }
@@ -125,7 +155,7 @@ POLYGON_POS_PACKAGE_ARGS = {
         "preregistered_validator_keys_mnemonic": "sibling lend brave explain wait orbit mom alcohol disorder message grace sun",
         "validator_stake_amount_eth": 10000,  # in ether
         "validator_top_up_fee_amount_eth": 2000,  # in ether
-        # "cl_environment": constants.CL_ENVIRONMENT.local,
+        "cl_environment": constants.CL_ENVIRONMENT.local,
         "cl_span_poll_interval": "5s",
         "cl_checkpoint_poll_interval": "5s",
         "cl_max_age_num_blocks": 100000,
@@ -137,7 +167,7 @@ POLYGON_POS_PACKAGE_ARGS = {
         # Mirrors the amoy BP (200M). Mainnet BP is 120M. Sources:
         #   amoy BP:    pos-ops/roles/deploy-amoy-config/amoy/pos-amoy-london-bp-nvme-01/bor/config.toml#L83
         #   mainnet BP: pos-ops/roles/deploy-mainnet-config/mainnet/anonymous-91/bor/config.toml#L65
-        "el_gas_limit": 200000000,
+        "el_gas_limit": 1000000000,
         # Polygon PoS hard fork configurations
         "jaipur_fork_block": constants.EL_HARD_FORK_BLOCKS.get("jaipur"),
         "delhi_fork_block": constants.EL_HARD_FORK_BLOCKS.get("delhi"),

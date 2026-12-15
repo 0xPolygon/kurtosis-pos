@@ -117,6 +117,9 @@ ethstats = "{{.node_name}}:{{.ethstats_server_secret}}@ethstats-server:{{.ethsta
   # tooling sometimes broadcasts pre-EIP-155 raw txs (e.g. EIP-2470 deployer
   # bootstrap); enabling this matches Anvil's permissive default. (default: false)
   allow-unprotected-txs = true
+  # Block-producer side of the private-tx relay. When true, the node accepts
+  # eth_sendRawTransactionPrivate calls from the relayer. (default: false)
+  accept-private-tx = {{ if .accept_private_tx }}true{{ else }}false{{ end }}
   # Filename for IPC socket/pipe within the datadir (explicit paths escape it)
   ipcpath = "{{.data_folder_path}}/bor.ipc"
   [jsonrpc.http]
@@ -167,7 +170,14 @@ ethstats = "{{.node_name}}:{{.ethstats_server_secret}}@ethstats-server:{{.ethsta
   expensive = false
 
 [grpc]
-  # gRPC server for heimdall-bor communication.
+  # gRPC server for heimdall->bor communication. heimdall dials bor over gRPC by
+  # default (app.toml bor_grpc_flag = "true", kurtosis-pos #631), so bor MUST
+  # serve gRPC on all interfaces for the separate heimdall container to reach it
+  # — without this the heimdall->bor block/span/state-sync calls fail and the
+  # chain never advances its span (deploy then times out waiting for span > 0).
+  # DEVNET-ONLY: this exposes bor's unauthenticated gRPC admin API on the enclave
+  # network (bor PR #2078 hardens it to loopback by default in production;
+  # kurtosis-pos is a disposable devnet).
   addr = "0.0.0.0:{{.grpc_port_number}}"
 
 [pprof]
@@ -226,7 +236,7 @@ ethstats = "{{.node_name}}:{{.ethstats_server_secret}}@ethstats-server:{{.ethsta
 [txpool]
   # Minimum gas price limit to enforce for acceptance into the pool.
   # Regardless the value set, it will be enforced to 25000000000 for all networks (default: 25000000000)
-  pricelimit = 25000000000
+  pricelimit = 10000000000
   # Minimum number of executable transaction slots guaranteed per account
   accountslots = 256
   # Maximum number of executable transaction slots for all accounts
@@ -246,6 +256,19 @@ ethstats = "{{.node_name}}:{{.ethstats_server_secret}}@ethstats-server:{{.ethsta
   # Max transactions to rebroadcast per cycle to limit bandwidth usage (min: 1)
   rebroadcast-batch-size = 200
 
+{{- if .enable_private_tx_relay }}
+
+[relay]
+  # Relayer side of the private-tx feature. When true, this node accepts
+  # eth_sendRawTransactionPrivate calls, suppresses devp2p gossip for the
+  # accepted tx hashes (eth/handler.go:768, eth/sync.go:42), and forwards each
+  # tx in parallel to the BPs listed below via eth_sendRawTransactionPrivate.
+  enable-private-tx = true
+  # In-cluster RPC URLs of the block producers that should receive private txs.
+  # Defaults to every validator EL node in the network when not overridden by
+  # el_bor_private_tx_bp_endpoints on the participant.
+  bp-rpc-endpoints = {{ .bp_rpc_endpoints_toml }}
+{{- end }}
 {{- if .use_sequence_store }}
 {{/* Sequence-store preconfirmations (publisher v2): validators publish the
      block lifecycle to the store ingress, RPC nodes follow the gateway

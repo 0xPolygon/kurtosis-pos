@@ -107,7 +107,7 @@ CL_CHAIN_ID = "heimdall-" + EL_CHAIN_ID  # follows "heimdall-<el_chain_id>"
 EL_SPRINT_DURATION = 16
 EL_SPAN_DURATION = EL_SPRINT_DURATION * 8
 
-ADMIN_BALANCE_ETH = math.pow(10, 9)
+ADMIN_BALANCE_ETH = math.pow(10, 18)
 VALIDATORS_BALANCE_ETH = math.pow(10, 4)
 
 CL_CLIENT_CONFIG_PATH = "/etc/cl"
@@ -124,6 +124,26 @@ CL_INDEXER_PRUNING_ENABLED = False
 
 ETHSTATS_SERVER_PORT_NUMBER = 3000
 ETHSTATS_SERVER_WS_SECRET = "sharedsecret"
+
+# EL_HARD_FORK_BLOCKS = {
+#     "jaipur": 0,
+#     "delhi": 0,
+#     "indore": 0,
+#     "agra": 0,
+#     "napoli": 0,
+#     "ahmedabad": 0,
+#     "bhilai": 0,
+#     # rio must be enabled at block 128 because it's hardcoded in heimdall-v2 codebase
+#     # https://github.com/0xPolygon/heimdall-v2/blob/4ff4059d7d83bcadc81e88d513f178ca3ba15fd8/helper/config.go#L488
+#     "rio": 128,
+#     # hardforks happening after rio should also be enabled at block 128 or later
+#     "madhugiri": 128,
+#     "madhugiriPro": 128,
+#     "dandeli": 128,
+#     "lisovo": 128,
+#     "lisovoPro": 128,
+#     "giugliano": 128,
+# }
 
 EL_HARD_FORK_BLOCKS = {
     "jaipur": 0,
@@ -148,3 +168,11 @@ EL_HARD_FORK_BLOCKS = {
     "uburu": 0,
     "salvador": 0,
 }
+
+# CL (heimdall-v2) hardfork heights are NOT configured here. The heimdall-v2
+# binary hardcodes its local-devnet fork heights in helper/config.go and reads
+# nothing from this package for them, so a dict here could only ever be
+# documentation. The staggered devnet CL schedule that crosses those forks
+# mid-chain in production order is owned by pos-e2e (its patched heimdall-v2
+# image and scripts/pos-e2e/patch-constants-star.sh), which is also where it
+# is drift-guarded.
