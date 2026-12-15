@@ -87,6 +87,13 @@ runs:
       working-directory: pos-e2e
       shell: bash
       run: |
+        # bats prints nothing until a test ends, so a hung test is invisible. Every
+        # 30 s, log which command the test is running (cast, curl, polycli or sleep).
+        ( while sleep 30; do
+            echo "[probe $(date -u +%T)] $(ps -eo etimes,args | grep -E '[p]olycli|[c]ast |[c]url ' | cut -c1-160 | tr '\n' '|')"
+          done ) &
+        probe=$!
+        trap 'kill $probe 2>/dev/null' EXIT
         # Order matters: withdraw burns L2 native tokens that the deposit minted.
         bats --filter 'bridge POL from L1 to L2 via plasma bridge'             tests/bridge/plasma.bats
         bats --filter 'withdraw native tokens from L2 to L1 via plasma bridge' tests/bridge/plasma.bats
