@@ -7,18 +7,18 @@
 #   1. A running devnet (e.g. `kurtosis run --enclave pos --args-file .github/configs/large-v263.yml .`)
 #   2. Export genesis and contract artifacts:
 #
-      #  mkdir -p .github/configs/archive-sync
-      #  kurtosis files inspect pos l2-cl-genesis genesis.json | jq > .github/configs/archive-sync/l2-cl-genesis.json
-      #  kurtosis files inspect pos l2-el-genesis genesis.json | jq > .github/configs/archive-sync/l2-el-genesis.json
-      #  kurtosis files inspect pos matic-contract-addresses contractAddresses.json | jq > .github/configs/archive-sync/matic-contract-addresses.json
+      #  mkdir -p static_files/archive-sync
+      #  kurtosis files inspect pos l2-cl-genesis genesis.json | jq > static_files/archive-sync/l2-cl-genesis.json
+      #  kurtosis files inspect pos l2-el-genesis genesis.json | jq > static_files/archive-sync/l2-el-genesis.json
+      #  kurtosis files inspect pos matic-contract-addresses contractAddresses.json | jq > static_files/archive-sync/matic-contract-addresses.json
 
 #   3. Patch the EL genesis to include blobSchedule (required for Cancun+ chains).
 #      The Kurtosis-exported genesis omits this field, which causes a
 #      "calculating blob fee on unsupported fork" panic during sync.
 #
       #  jq '.config.blobSchedule = {"cancun":{"target":3,"max":6,"baseFeeUpdateFraction":3338477}}' \
-      #    .github/configs/archive-sync/l2-el-genesis.json > tmp.json \
-      #    && mv tmp.json .github/configs/archive-sync/l2-el-genesis.json
+      #    static_files/archive-sync/l2-el-genesis.json > tmp.json \
+      #    && mv tmp.json static_files/archive-sync/l2-el-genesis.json
 
 # Usage:
   # kurtosis run --enclave pos --args-file .github/configs/archive-sync.yml .
@@ -35,7 +35,7 @@ polygon_pos_package:
       el_bor_archive_mode: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.7.0-beta
+      el_image: ghcr.io/0xpolygon/bor:v2.7.0-beta
 
 
 dev:
@@ -43,9 +43,9 @@ dev:
   l1_rpc_url: http://el-1-geth-lighthouse:8545
 
   should_deploy_matic_contracts: false
-  l2_cl_genesis_filepath: .github/configs/archive-sync/l2-cl-genesis.json
-  l2_el_genesis_filepath: .github/configs/archive-sync/l2-el-genesis.json
-  matic_contract_addresses_filepath: .github/configs/archive-sync/matic-contract-addresses.json
+  l2_cl_genesis_filepath: static_files/archive-sync/l2-cl-genesis.json
+  l2_el_genesis_filepath: static_files/archive-sync/l2-el-genesis.json
+  matic_contract_addresses_filepath: static_files/archive-sync/matic-contract-addresses.json
 
   # IMPORTANT: List ALL participants from the original deployment so the new
   # archive node gets the correct participant index (13) and a unique P2P key.
@@ -54,19 +54,19 @@ dev:
       count: 8
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.7.0-beta
+      el_image: ghcr.io/0xpolygon/bor:v2.7.0-beta
     - kind: rpc
       count: 1
       el_bor_sync_with_witness: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.7.0-beta
+      el_image: ghcr.io/0xpolygon/bor:v2.7.0-beta
     - kind: rpc
       count: 1
       el_bor_sync_with_witness: false
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.7.0-beta
+      el_image: ghcr.io/0xpolygon/bor:v2.7.0-beta
     # Formerly an erigon RPC node. Erigon EL support was removed, but the slot
     # is kept (now bor) so every participant after it keeps its original index
     # and P2P identity, per the note above.
@@ -75,11 +75,11 @@ dev:
       el_bor_sync_with_witness: false
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.7.0-beta
+      el_image: ghcr.io/0xpolygon/bor:v2.7.0-beta
     - kind: rpc
       count: 1
       el_bor_archive_mode: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.7.0-beta
+      el_image: ghcr.io/0xpolygon/bor:v2.7.0-beta
 

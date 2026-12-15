@@ -9,7 +9,7 @@ polygon_pos_package:
       el_bor_produce_witness: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.7.2
+      el_image: ghcr.io/0xpolygon/bor:v2.7.2
 
     # RPC nodes — same fixed build to validate the fix end-to-end.
     - kind: rpc
@@ -17,14 +17,14 @@ polygon_pos_package:
       el_bor_sync_with_witness: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.7.2
+      el_image: ghcr.io/0xpolygon/bor:v2.7.2
 
     # - kind: rpc
     #   count: 1
     #   el_bor_sync_with_witness: false
     #   cl_type: heimdall-v2
     #   el_type: bor
-    #   el_image: 0xpolygon/bor:2.7.2
+    #   el_image: ghcr.io/0xpolygon/bor:v2.7.2
 
     # Bor archive node — fixed build.
     - kind: rpc
@@ -32,7 +32,7 @@ polygon_pos_package:
       el_bor_archive_mode: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.7.2
+      el_image: ghcr.io/0xpolygon/bor:v2.7.2
   additional_services:
     - bridge_spammer
     - observability
