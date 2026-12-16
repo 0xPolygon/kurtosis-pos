@@ -1,5 +1,7 @@
 name: github.com/0xPolygon/kurtosis-pos
 description: This is a Kurtosis package for deploying a Polygon PoS devnet
 replace:
-  github.com/ethpandaops/ethereum-package: github.com/ethpandaops/ethereum-package@c0db06b29b8266e65c9b80b64895e07058d28d0b  # 2026-09-09
+  # Bumping ethereum-package means updating the ethereum-genesis-generator line of
+  # .github/actions/kurtosis/setup/images.txt, else Kurtosis pulls it from Docker Hub.
+  github.com/ethpandaops/ethereum-package: github.com/ethpandaops/ethereum-package@58ea169e11461dc5bfd4a91bb03dce2873e252a1  # 2026-12-11
   github.com/kurtosis-tech/prometheus-package: github.com/kurtosis-tech/prometheus-package@f3402ebad8cffe98eef990e41ca863f7e8746c21  # 2026-06-24

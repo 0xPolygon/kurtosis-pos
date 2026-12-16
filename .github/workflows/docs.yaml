@@ -15,9 +15,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
-      NODE_VERSION: 24
+      NODE_VERSION: 24.22.1
 
     steps:
       - uses: actions/checkout@v7
@@ -34,6 +34,10 @@ jobs:
         working-directory: docs
         run: npm ci
 
+      - name: Typecheck
+        working-directory: docs
+        run: npm run typecheck
+
       - name: Build website
         working-directory: docs
         run: npm run build
@@ -47,7 +51,7 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
 
     # Grant GITHUB_TOKEN the permissions required to make a Pages deployment
     permissions:

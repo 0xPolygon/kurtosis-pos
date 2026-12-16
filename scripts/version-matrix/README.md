@@ -8,20 +8,23 @@ Two kinds of dependency are covered:
 - **Container images** — the `IMAGES` dict in `src/config/constants.star`.
 - **External Kurtosis packages** — the `replace` block of `kurtosis.yml`.
 
-Both are compared against their upstream GitHub releases and annotated with a
+All are compared against their upstream GitHub releases and annotated with a
 status. The output lands in [`docs/docs/version-matrix.md`](../../docs/docs/version-matrix.md).
+The [hard forks](#hard-forks) the devnet activates get their own page,
+[`docs/docs/hard-forks.md`](../../docs/docs/hard-forks.md).
 
 ## Components
 
-| Script                   | Role                                                                                    | Needs a token |
-| ------------------------ | --------------------------------------------------------------------------------------- | ------------- |
-| `extract-versions.py`    | Reads `constants.star` and `kurtosis.yml`, queries the GitHub API, writes `matrix.json` | yes           |
-| `generate-markdown.py`   | Renders `matrix.json` into the docs page                                                | no            |
-| `verify-package-pins.py` | Checks the `replace` block is the single source of truth for package versions           | no            |
+| Script                   | Role                                                                                                      | Needs a token |
+| ------------------------ | --------------------------------------------------------------------------------------------------------- | ------------- |
+| `extract-versions.py`    | Reads `constants.star` and `kurtosis.yml`, queries the GitHub API, writes `matrix.json`                   | yes           |
+| `hard_forks.py`          | Imported by `extract-versions.py`: reads fork schedules and pinned client sources                         | yes           |
+| `generate-markdown.py`   | Renders `matrix.json` into the docs page                                                                  | no            |
+| `verify-package-pins.py` | Checks the `replace` block is the single source of truth for package versions                             | no            |
 
 ```text
 constants.star ──┐
-                 ├─► extract-versions.py ──► matrix.json ──► generate-markdown.py ──► version-matrix.md
+                 ├─► extract-versions.py ──► matrix.json ──► generate-markdown.py ──► version-matrix.md + hard-forks.md
 kurtosis.yml ────┤
                  │
 GitHub API ──────┘
@@ -52,37 +55,81 @@ python3 scripts/version-matrix/verify-package-pins.py
 ## CI
 
 - `checks.yaml` runs `verify-package-pins.py` on every push.
-- `deploy.yaml` runs the full matrix nightly in the `check-version-matrix` job.
-  It regenerates the matrix and fails if the committed version is out of date,
-  which is the signal that a dependency has moved. The job is
-  `continue-on-error`, so an upstream release never fails the nightly.
+- `version-matrix.yml` runs the full matrix weekly in the `check-version-matrix` job.
+  It regenerates the matrix and flags drift from the committed version, which is
+  the signal that a dependency has moved. Drift hands over to
+  `bump-version-matrix` instead of failing the workflow, so only a broken check
+  turns the run red.
 
 Regenerate and commit both `matrix.json` and the docs page when bumping a
-dependency, so the nightly diff stays empty.
+dependency, so the weekly diff stays empty.
 
 ## Status system
 
-| Status            | Icon | Description                                                    |
-| ----------------- | ---- | -------------------------------------------------------------- |
-| matches stable    | ✅   | Running the latest upstream release                            |
-| newer than stable | ⚡️   | Ahead of the latest release — a prerelease or a patched build  |
-| behind stable     | 🚨   | An upstream release is available and should be picked up       |
-| pinned            | 📌   | Deliberately held back — see the reason in the matrix          |
-| tracking head     | ⚠️   | Head-tracked package drifting from upstream, but not yet stale |
+| Status     | Icon | Description                                                   |
+| ---------- | ---- | ------------------------------------------------------------- |
+| up to date | ✅   | Running the latest upstream release                           |
+| ahead      | ⚡️   | Ahead of the latest release — a prerelease or a patched build |
+| behind     | 🚨   | An upstream release is available and should be picked up      |
+| pinned     | 📌   | Deliberately held back — see the reason in the matrix         |
+
+## Hard forks
+
+`hard_forks.py` compares what the devnet activates with what the pinned clients
+support, for three domains:
+
+| Domain      | Devnet schedule                                                                                | Checked against                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| L1          | ethereum-package `minimal` preset defaults, overridden in `src/config/input_parser.star`       | geth `params/config.go`, lighthouse built-in mainnet `config.yaml`  |
+| Bor         | `EL_HARD_FORK_BLOCKS` in `src/config/constants.star`                                           | the `BorConfig` fork fields in bor `params/config.go`               |
+| Heimdall-v2 | hardcoded per chain in heimdall-v2 `helper/config.go` (the devnet takes the `default` heights) | the same file; a fork bor also has must activate at the same height |
+
+Upstream files are read at the refs this repo pins (image tags, the `kurtosis.yml`
+ethereum-package commit), never at upstream HEAD. The tables therefore only
+change when a pin or the package config changes: a fork that is merely announced
+or scheduled upstream never makes the weekly diff non-empty. A failed fetch
+fails the script instead of rendering a fork as unsupported.
+
+| Status                  | Icon | Description                                                       |
+| ----------------------- | ---- | ----------------------------------------------------------------- |
+| enabled                 | ✅   | Activated by the devnet and known to the pinned clients           |
+| not enabled             | 💤   | Known to the pinned clients, but the devnet leaves it off         |
+| not supported yet       | ⏳   | Exposed by the package, but not known to a pinned client yet      |
+| enabled but unsupported | ❌   | Configured by the devnet, but a pinned client ignores the setting |
+| out of sync             | ❌   | Heimdall-v2 and bor activate the fork at different heights        |
+
+Fork rows never use 🚨, so the bump workflow leaves them alone: enabling a fork
+is a decision, not a version bump. The L1 table also checks that `L1_HARDFORK`
+(the fork anvil and forge simulate) is the latest enabled EL fork. The L1 code
+is shared with kurtosis-cdk's copy of `hard_forks.py`: keep both in sync. A new L1 fork needs its
+EL name in `L1_EL_FORKS`, or its geth column reads `—`.
 
 ## Adding an image
 
 Every key in `IMAGES` must be listed in exactly one of two tables in
 `extract-versions.py`, otherwise the script exits non-zero and names it. That is
-deliberate: a new image should not be able to slip in untracked.
+deliberate: a new image should not be able to slip in untracked. A GitHub API
+error other than an expected missing release or ref fails the script too, so a
+rate limit never turns into `N/A` rows or a bump PR.
 
 - `COMPONENT_REPOS` — the image has an upstream GitHub repo that cuts releases.
-  Maps the `IMAGES` key to `(display name, org/repo)`.
-- `SKIPPED_IMAGES` — there is nothing upstream to compare against, with the
-  reason. Two cases apply today: the `pos-*` images are built from `docker/` in
-  this repo and published by `publish-images.yaml`, so their tag is whatever we
-  last published; `toolbox` and `ethstats-server` live on Artifact Registry with
-  commit-sha tags and no public release stream.
+  Maps the `IMAGES` key to `(display name, org/repo)`. The latest version is the
+  repo's latest release when its tag is a plain `X.Y.Z`, otherwise the highest
+  plain `X.Y.Z` tag, so suffixed builds (`-amoy`, `-pre`, `+security-01`) never
+  count as the latest. If the repo tags its
+  releases with a prefix other than `v` (nginx tags `release-1.31.6`), also add
+  the key to `RELEASE_TAG_PREFIXES` so the prefix is stripped for the comparison
+  and re-added when linking the release.
+- `BUILT_IMAGES` — images with no GitHub release, published to a registry: the
+  `pos-*` images (built from `docker/` here, published to GHCR by
+  `publish-images.yaml`) and `toolbox` and `ethstats-server` (Artifact Registry). Maps the `IMAGES` key
+  to `(display name, tag pattern)`; the latest version is the highest tag of the
+  registry matching the pattern, read anonymously.
+- `UPSTREAM_TAGGED_IMAGES` — built images tagged with the commit sha of an upstream
+  repo (`pos-el-genesis-builder`, tagged with a genesis-contracts sha). Shas cannot be
+  ordered from a registry, so the latest version is the HEAD of that repo's default
+  branch, and the image is behind when upstream has moved on.
+- `SKIPPED_IMAGES` — images deliberately left out, with the reason. Empty today.
 
 ## Pinned versions
 
@@ -102,7 +149,7 @@ PINNED_VERSIONS = {
 Keep every reason in the same short form — `Only supports <component> <line> so
 far.` — so the status column reads consistently and stays narrow.
 
-The pin only ever downgrades a `behind stable` result. Once the pinned component
+The pin only ever downgrades a `behind` result. Once the pinned component
 catches up with (or overtakes) stable, its real status is reported again — that
 is the signal to delete the entry.
 
@@ -136,36 +183,16 @@ package locator, using the same short reason form as `PINNED_VERSIONS`.
 
 ### Release-tracked vs head-tracked packages
 
-Not every package releases often enough for "latest release" to mean anything.
-`ethereum-package` keeps shipping daily well after its last tag, so comparing
-our pin against that tag reports `⚡️ newer than stable` permanently — true,
-useless, and hiding months of real drift.
+What "latest" means follows from how a package is pinned in `kurtosis.yml`:
 
-`PACKAGE_TRACKING_MODE` sets what "latest" means per package:
+- A **tag** pin (`@v2.0.0`) is release-tracked: compared against the latest
+  release or tag.
+- A **commit** pin (`@6dd3f26…`) is head-tracked: compared against the default
+  branch tip, and the matrix labels the column `HEAD (<sha>)` so a sha is never
+  presented as a stable version. We pin commits when upstream ships faster than
+  it tags, so the latest tag would report `⚡️ ahead` forever.
 
-```python
-PACKAGE_TRACKING_MODE = {
-    "github.com/ethpandaops/ethereum-package": "head",
-}
-```
-
-- `release` (the default) compares the pin against the latest release or tag.
-- `head` compares it against the default branch tip, and the matrix labels the
-  column `HEAD (<sha>)` so a sha is never presented as a stable version.
-
-Two kinds of package belong in `head`: those that ship faster than they tag, and
-those that have never tagged at all. Without an entry, the latter falls back to
-comparing a repo against its own branch tip and always looks up to date; the
-extractor prints a hint when it finds a package with no releases *and* no tags.
-
-For a head-tracked package, being behind HEAD is the normal steady state, so
-distance alone cannot be the alarm. Age is: the pin reports `⚠️ tracking head`
-with its commit distance until the pinned commit is older than
-`HEAD_TRACKING_STALE_AFTER_DAYS` (14 days — these packages ship most days, so
-two weeks is already a meaningful gap), at which point it escalates to
-`🚨 behind stable`. If the compare API is unavailable, the age check still
-applies on its own rather than reporting nothing.
-
-Age is only consulted when the pin has actually fallen behind: a pin that still
-equals HEAD reports `✅ matches stable` however old it is, so a dormant upstream
-never raises a false alarm.
+A head-tracked pin reports `🚨 behind` with its commit distance as soon as
+HEAD moves past it, so the weekly bump PR follows the branch tip: one refreshed
+PR per upstream change rather than a pin drifting unnoticed. A pin ahead of HEAD
+(an unmerged or rewritten commit) reports `⚡️ ahead`.

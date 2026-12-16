@@ -11,38 +11,40 @@ polygon_pos_package:
       el_bor_produce_witness: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.6.3
+      el_image: ghcr.io/0xpolygon/bor:v2.6.4
 
-    # Validators 4-5: previous stable release
+    # Validators 4-5: previous stable release (v2.6.2 is no longer published)
     - kind: validator
       count: 2
       el_bor_produce_witness: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.6.2
+      el_image: ghcr.io/0xpolygon/bor:v2.6.3
 
-    # Validators 6-8: older stable release
+    # Validators 6-8: older stable release (v2.6.0 and v2.6.2 are no longer published,
+    # v2.6.3 is the oldest left on ghcr)
     - kind: validator
       count: 3
       el_bor_produce_witness: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.6.0
+      el_image: ghcr.io/0xpolygon/bor:v2.6.3
 
-    # RPC nodes — mixed versions matching production.
-    - kind: rpc
-      count: 1
-      el_bor_sync_with_witness: true
-      cl_type: heimdall-v2
-      el_type: bor
-      el_image: 0xpolygon/bor:2.6.3
-
+    # RPC nodes — mixed versions matching production. The first one serves the L2 contract
+    # deploys (main.star), so it must keep historical state: a witness-synced RPC is stateless.
     - kind: rpc
       count: 1
       el_bor_sync_with_witness: false
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.6.0
+      el_image: ghcr.io/0xpolygon/bor:v2.6.3
+
+    - kind: rpc
+      count: 1
+      el_bor_sync_with_witness: true
+      cl_type: heimdall-v2
+      el_type: bor
+      el_image: ghcr.io/0xpolygon/bor:v2.6.4
 
     # Bor archive node
     - kind: rpc
@@ -50,7 +52,7 @@ polygon_pos_package:
       el_bor_archive_mode: true
       cl_type: heimdall-v2
       el_type: bor
-      el_image: 0xpolygon/bor:2.6.3
+      el_image: ghcr.io/0xpolygon/bor:v2.6.4
   additional_services:
     - bridge_spammer
     - observability

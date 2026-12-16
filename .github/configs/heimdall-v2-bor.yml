@@ -2,7 +2,7 @@ polygon_pos_package:
   participants:
     - kind: validator
       el_type: bor
-      el_image: 0xpolygon/bor:2.6.2-beta
+      el_image: ghcr.io/0xpolygon/bor:v2.6.3
       cl_type: heimdall-v2
       count: 3
     # - kind: validator
@@ -11,7 +11,7 @@ polygon_pos_package:
     #   count: 2
     - kind: rpc
       el_type: bor
-      el_image: 0xpolygon/bor:2.6.2-beta
+      el_image: ghcr.io/0xpolygon/bor:v2.6.3
       cl_type: heimdall-v2
       count: 1
     # - kind: rpc

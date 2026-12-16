@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      KURTOSIS_VERSION: 1.18.2
+      KURTOSIS_VERSION: 1.23.0
 
     steps:
       - uses: actions/checkout@v7
@@ -33,7 +33,7 @@ jobs:
         run: kurtosis lint .
 
       - name: Run markdown linter
-        uses: rvben/rumdl@3ca6b92ade1173330acbadd3e1070fa452158564 # v0.2.73
+        uses: rvben/rumdl@a7a8434abe60f64239ea05624885f9bad66a1026 # v0.2.79
 
       - name: Install pyyaml
         run: pip install pyyaml
@@ -41,34 +41,37 @@ jobs:
       - name: Verify external package pins
         run: python3 scripts/version-matrix/verify-package-pins.py
 
+      - name: Verify the pre-pulled ethereum-package images
+        run: python3 .github/actions/kurtosis/setup/verify-images.py
+
+      - name: Test the setup images script
+        run: python3 -m unittest discover scripts/setup-images
+
+      - name: Test the version matrix script
+        run: |
+          pip install -r scripts/version-matrix/requirements.txt
+          python3 -m unittest discover scripts/version-matrix
+
   typos:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - uses: crate-ci/typos@d43b6c087ac471e2ea7b8af622ff15f05c0c365b # v1.50.1
+      - uses: crate-ci/typos@7f9d0819ca1c008ade73f4b41fa9d258d48f605b # v1.51.1
 
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      KURTOSIS_TEST_VERSION: v0.0.6
-      GO_VERSION: 1.23 # required by kurtosis-test v0.0.6
+      KURTOSIS_TEST_VERSION: v0.0.11
 
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v7
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
-
       - name: Install kurtosis-test
         run: |
-          git clone --branch ${{ env.KURTOSIS_TEST_VERSION }} https://github.com/ethereum-optimism/kurtosis-test.git /tmp/kurtosis-test
-          cd /tmp/kurtosis-test
-          go build -o kurtosis-test cli/main.go
-          sudo cp kurtosis-test /usr/local/bin
+          curl -sSfL "https://github.com/leovct/kurtosis-test/releases/download/${KURTOSIS_TEST_VERSION}/kurtosis-test_Linux_x86_64.tar.gz" \
+            | sudo tar xz -C /usr/local/bin kurtosis-test
 
       - name: Run unit tests
         run: kurtosis-test .
@@ -81,15 +84,15 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: tools/devnet-monitor/go.mod
-          cache-dependency-path: tools/devnet-monitor/go.sum
+          go-version-file: scripts/devnet-monitor/go.mod
+          cache-dependency-path: scripts/devnet-monitor/go.sum
 
       - name: go vet
-        working-directory: tools/devnet-monitor
+        working-directory: scripts/devnet-monitor
         run: go vet ./...
 
       - name: go test
-        working-directory: tools/devnet-monitor
+        working-directory: scripts/devnet-monitor
         run: go test ./...
 
   shfmt:
@@ -98,7 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: mfinelli/setup-shfmt@v4
+      - uses: mfinelli/setup-shfmt@a25fda4c1fe115aec0f85e04126610841bc3141d # v4.0.1
         with:
           shfmt-version: 3.13.1
 

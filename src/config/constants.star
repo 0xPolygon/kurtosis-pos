@@ -40,7 +40,9 @@ LOG_FORMAT = struct(
 ADDITIONAL_SERVICES = struct(
     blockscout="blockscout",
     bridge_spammer="bridge_spammer",
+    nginx="nginx",
     observability="observability",
+    pos_gateway="pos_gateway",
     tx_spammer="tx_spammer",
     status_checker="status_checker",
     ethstats_server="ethstats_server",
@@ -48,36 +50,33 @@ ADDITIONAL_SERVICES = struct(
 
 IMAGES = {
     # layer 1
-    "l1_el_image": "ethereum/client-go:v1.17.5",
-    "l1_cl_image": "sigp/lighthouse:v8.2.2",
-    "l1_anvil_image": "ghcr.io/foundry-rs/foundry:v1.8.1",
+    "l1_el_image": "ethereum/client-go:v1.17.11",
+    "l1_cl_image": "sigp/lighthouse:v8.3.3",
+    "l1_anvil_image": "ghcr.io/foundry-rs/foundry:v1.10.1",
     # layer 2
-    "l2_cl_heimdall_v2_image": "0xpolygon/heimdall-v2:0.11.0",
-    # Latest bor pos-e2e runs (bor-latest). Docker Hub has no manifest for this
-    # pre-release; public GHCR keeps the leading v.
-    "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.10.2-beta5",
-    "l2_cl_queue_image": "rabbitmq:4.3.5",
+    "l2_cl_heimdall_v2_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.4",
+    "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.13.0",
+    "l2_cl_queue_image": "rabbitmq:4.4.1",
     # utilities
-    "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.4",
-    "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:96a19dd",
-    "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.10.0",
-    "toolbox_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/toolbox:0.0.12",
+    "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.8",
+    "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r1",
+    "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1",
+    "toolbox_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/toolbox:0.0.14",
     # additional services
-    "status_checker_image": "ghcr.io/0xpolygon/status-checker:v0.2.9",
+    "nginx_image": "nginx:1.31.11-alpine",
+    "pos_gateway_image": "europe-west3-docker.pkg.dev/prj-polygonlabs-shared-prod/pos-gateway/pos-gateway:v0.2.0",
+    "status_checker_image": "ghcr.io/0xpolygon/status-checker:v0.2.10",
     # observability
-    "prometheus_image": "prom/prometheus:v3.14.0",
-    "grafana_image": "grafana/grafana:13.2.1",
-    "panoptichain_image": "ghcr.io/0xpolygon/panoptichain:v7.0.1",
+    "prometheus_image": "ghcr.io/prometheus/prometheus:v3.17.0",
+    "grafana_image": "grafana/grafana:13.4.0",
+    "panoptichain_image": "ghcr.io/0xpolygon/panoptichain:v8.3.2",
     "ethstats_server_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/ethstats-server:9da2124",
     # sequence store (preconfirmation experiment)
+    # Internal package for preconfirmations
+    "seqstore_image": "ghcr.io/0xpolygon/sequence-store:v0.1.0",
     "seqstore_redpanda_image": "redpandadata/redpanda:v26.2.2",
-    "seqstore_envoy_image": "envoyproxy/envoy:v1.39.1",
+    "seqstore_envoy_image": "envoyproxy/envoy:v1.40.2",
 }
-
-# The sequence-store image is built locally from the sequence-store repo.
-# Deliberately not in IMAGES: CI mirrors that dict through the GAR remote
-# registry, and a local-only tag is not pullable from anywhere.
-SEQSTORE_DEFAULT_IMAGE = "seqstore:local"
 
 # Sequence-store service names and gRPC port, shared between the store
 # launcher and the bor config template (the [sequencer] endpoints).
@@ -86,6 +85,11 @@ SEQSTORE_GATEWAY_SERVICE_NAME = "seqstore-gateway"
 SEQSTORE_GRPC_PORT_NUMBER = 9550
 
 L1_CHAIN_ID = "3151908"  # 0x301824
+# L1 hardfork: anvil runs it and forge simulates L1 scripts with it. Keep in sync with the last L1 fork.
+L1_HARDFORK = "amsterdam"
+# Anvil block gas limit. Anvil's --load-state replaces the block env, so an empty "block" in the
+# genesis gives u64::MAX and gas estimation then fails ("greater than the block gas limit").
+L1_ANVIL_BLOCK_GAS_LIMIT = 100000000
 
 # Do NOT change EL_CHAIN_ID / CL_CHAIN_ID — both are baked into pre-built
 # artifacts at image-build time:
@@ -103,7 +107,7 @@ CL_CHAIN_ID = "heimdall-" + EL_CHAIN_ID  # follows "heimdall-<el_chain_id>"
 EL_SPRINT_DURATION = 16
 EL_SPAN_DURATION = EL_SPRINT_DURATION * 8
 
-ADMIN_BALANCE_ETH = math.pow(10, 18)
+ADMIN_BALANCE_ETH = math.pow(10, 9)
 VALIDATORS_BALANCE_ETH = math.pow(10, 4)
 
 CL_CLIENT_CONFIG_PATH = "/etc/cl"
@@ -145,18 +149,12 @@ EL_HARD_FORK_BLOCKS = {
     "jaipur": 0,
     "delhi": 0,
     "indore": 0,
-    "agra": 0,
-    "napoli": 0,
     "ahmedabad": 0,
     "bhilai": 0,
-    # rio must be enabled at block 128 because it's hardcoded in heimdall-v2's
-    # default ("local") chain config since v0.9.0 (rioHeight = 128 in
-    # helper/config.go; v0.8.x hardcoded 256).
-    # https://github.com/0xPolygon/heimdall-v2/blob/4ff4059d7d83bcadc81e88d513f178ca3ba15fd8/helper/config.go#L488
-    # heimdall-v2 v0.14.2+ moved its local rioHeight to 0: set rio to 0 with
-    # those images (the genesis then drops the pre-Rio entries and span 0 gets
-    # a single producer).
-    "rio": 128,
+    # rio must match heimdall-v2's local rioHeight (helper/config.go): 0 from v0.14.2
+    # (the default image), 128 up to v0.14.0 and with the purley cl-forks patch variant.
+    # pos-e2e re-pins it per run (patch-constants-star.sh).
+    "rio": 0,
     # Later EL forks keep the 64-block staggered ladder so fork-transition
     # tests get a real activation window per fork (heimdall hardcodes only
     # rio among the EL-coupled heights).  pos-e2e re-pins these per run via
@@ -168,9 +166,10 @@ EL_HARD_FORK_BLOCKS = {
     "lisovoPro": 512,
     "giugliano": 576,
     "chicago": 704,  # Simulate activation after Phuket HF on Heimdall.
-    # Newest bor EL fork; after Chicago + all CL forks (zurich=832) so every
-    # fork is active by activation. Requires bor >= 2.9.0 (older public bor
-    # images ignore the unknown valenciaBlock genesis field).
+    # Newest bor EL fork; after Chicago, and after every CL fork (heimdall-v2
+    # local runs them all from height 1) so every fork is active by activation.
+    # Requires bor >= 2.9.0 (older public bor images ignore the unknown
+    # valenciaBlock genesis field).
     "valencia": 896,
     # Austin (bor >= 2.10.0) is DISABLED BY DEFAULT and deliberately kept OFF
     # the 64-block ladder. It changes the header extra-data wire shape —
@@ -183,6 +182,11 @@ EL_HARD_FORK_BLOCKS = {
     # 320). 999999999 is the same "never" sentinel patch-constants-star.sh
     # writes for version-gated forks.
     "austin": 999999999,
+    # Newest bor EL forks. Kept off the ladder like austin: a mixed-version devnet
+    # with a bor that does not know the fork must not schedule it.
+    "hampi": 999999999,
+    "uburu": 999999999,
+    "salvador": 999999999,
 }
 
 # CL (heimdall-v2) hardfork heights are NOT configured here. The heimdall-v2

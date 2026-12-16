@@ -169,24 +169,15 @@ def launch(
                     "cp /opt/data/genesis/genesis.json {}/config/".format(
                         shared.CONFIG_FOLDER_PATH
                     ),
-                    # Auto-generate node keys (no pre-generated validator keys for rpc/archive nodes).
-                    # `--overwrite` keeps `heimdalld init` idempotent across a
-                    # `kurtosis service stop`/`start`: that restarts the *same*
-                    # container, so /tmp/init-data survives. Without it the second
-                    # boot aborts with "genesis.json file already exists" before
-                    # `heimdalld start`, the container exits, and the node never
-                    # comes back (the `rpc` port is dropped). Only genesis.json is
-                    # rewritten; existing node_key/priv_validator_key are kept, so
-                    # the P2P node ID stays stable.
-                    "heimdalld init {} --home /tmp/init-data --overwrite".format(
-                        cl_node_name
-                    ),
-                    "cp /tmp/init-data/config/node_key.json /tmp/init-data/config/priv_validator_key.json {}/config/".format(
-                        shared.CONFIG_FOLDER_PATH
-                    ),
                     "mkdir -p {}/data".format(shared.CONFIG_FOLDER_PATH),
-                    "cp /tmp/init-data/data/priv_validator_state.json {}/data/priv_validator_state.json".format(
-                        shared.CONFIG_FOLDER_PATH
+                    # Auto-generate node keys (no pre-generated validator keys for rpc/archive nodes).
+                    # Guarded so a container restart reuses the keys generated on first start:
+                    # `heimdalld init` refuses to run when /tmp/init-data already holds a genesis
+                    # ("genesis.json file already exists") and would abort the whole chain before
+                    # `heimdalld start`, leaving the node dead after any restart. The guard also
+                    # keeps the node id stable and never overwrites priv_validator_state.json.
+                    "(test -f {cfg}/config/node_key.json || (heimdalld init {name} --home /tmp/init-data && cp /tmp/init-data/config/node_key.json /tmp/init-data/config/priv_validator_key.json {cfg}/config/ && cp /tmp/init-data/data/priv_validator_state.json {cfg}/data/priv_validator_state.json))".format(
+                        cfg=shared.CONFIG_FOLDER_PATH, name=cl_node_name
                     ),
                     # Heimdall-v2 requires that the `round` property of priv_validator_state.json be of type int32.
                     'sed -i \'s/"round": "\\([0-9]*\\)"/"round": \\1/\' {}/data/priv_validator_state.json'.format(

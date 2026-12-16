@@ -2,7 +2,7 @@
 name: kurtosis-pos-intro
 description: Onboarding guide for kurtosis-pos contributors. Use when setting up the dev environment, exploring the repo layout, or understanding common starting points and the PR checklist.
 allowed-tools: Bash, Read, Glob, Grep
-compatibility: Requires kurtosis CLI with a running engine and Go 1.23+.
+compatibility: Requires kurtosis CLI with a running engine.
 ---
 
 ## Related skills
@@ -21,17 +21,15 @@ compatibility: Requires kurtosis CLI with a running engine and Go 1.23+.
 | ---------------- | ----------------------------------- | ----------------------------------------------------------------- |
 | `kurtosis`       | Run and manage enclaves             | [docs.kurtosis.com/install](https://docs.kurtosis.com/install)    |
 | `docker`         | Container runtime                   | [docs.docker.com/get-docker](https://docs.docker.com/get-docker/) |
-| `go` 1.23+       | Build `kurtosis-test`               | `brew install go`                                                 |
 | `kurtosis-test`  | Run `*_test.star` unit tests        | see install below                                                 |
 | `cast` (Foundry) | Send transactions, read chain state | `curl -L https://foundry.paradigm.xyz \| bash`                    |
 | `typos-cli`      | Check for typos                     | `cargo install typos-cli`                                         |
 | `rumdl`          | Lint markdown                       | `cargo install rumdl`                                             |
 
 ```bash
-# Install kurtosis-test (requires Go 1.23+)
-git clone --branch v0.0.6 https://github.com/ethereum-optimism/kurtosis-test.git /tmp/kurtosis-test
-cd /tmp/kurtosis-test && go build -o kurtosis-test cli/main.go
-sudo cp kurtosis-test /usr/local/bin
+# Install kurtosis-test (Linux x86_64; other platforms: https://github.com/leovct/kurtosis-test/releases)
+curl -sSfL https://github.com/leovct/kurtosis-test/releases/download/v0.0.10/kurtosis-test_Linux_x86_64.tar.gz \
+  | sudo tar xz -C /usr/local/bin kurtosis-test
 
 # Start the Kurtosis engine — required before any kurtosis run, once per session
 kurtosis engine start
@@ -64,12 +62,12 @@ static_files/                    # Templates, genesis configs, CL validator keys
   scripts/container-proc-manager.sh  # Process wrapper for graceful node shutdown
 docker/                          # Dockerfiles for the three setup images
 scripts/snapshot/                # Snapshot / restore devnets
+scripts/devnet-monitor/          # Go health-check binary (blocks, checkpoints, milestones, spans)
 docs/                            # Docusaurus documentation site
-tools/devnet-monitor/            # Go health-check binary (blocks, checkpoints, milestones, spans)
 .github/
   configs/                       # Ready-made YAML args files for CI and manual runs
   actions/monitor/               # Composite action that builds + runs devnet-monitor
-  workflows/                     # CI: checks, deploy, stability, snapshot, publish-images
+  workflows/                     # CI: checks, deploy, snapshot, publish-images
 ```
 
 ---
@@ -80,7 +78,7 @@ tools/devnet-monitor/            # Go health-check binary (blocks, checkpoints, 
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Add a new config parameter | `input_parser.star` (default + parsing) → `sanity_check.star` (validation) → `docs/docs/configuration/reference.md` |
 | Add a new optional service | `additional_services/<name>.star` → `additional_services/launcher.star` → `constants.star` (`ADDITIONAL_SERVICES`)  |
-| Change a client image tag  | `constants.star` (`IMAGES`) → `publish-images.yaml` (if it's a setup image)                                         |
+| Change a client image tag  | `constants.star` (`IMAGES`) → the image's `docker/*.Dockerfile` ARGs (if it's a setup image)                        |
 | Add a new EL/CL client     | `src/el/<client>/launcher.star` + `context.star` → `el/launcher.star` (`LAUNCHERS` dict + `EL_TYPE` enum)           |
 | Add a new hard fork        | `constants.star` (`EL_HARD_FORK_BLOCKS`) → `input_parser.star` → `sanity_check.star`                                |
 | Update docs                | `docs/docs/configuration/reference.md` (params), `docs/docs/guides/` (workflows)                                    |
@@ -107,11 +105,11 @@ kurtosis-test .
 # 5. Deploy and verify devnet health
 kurtosis run --enclave pos .
 kurtosis enclave inspect pos
-tools/devnet-monitor/devnet-monitor bor --enclave pos         # EL blocks progressing
-tools/devnet-monitor/devnet-monitor heimdall --enclave pos    # CL blocks progressing
-tools/devnet-monitor/devnet-monitor spans --enclave pos       # span production
-tools/devnet-monitor/devnet-monitor milestones --enclave pos  # milestone production
-tools/devnet-monitor/devnet-monitor checkpoints --enclave pos # checkpoint committed
+scripts/devnet-monitor/devnet-monitor bor --enclave pos         # EL blocks progressing
+scripts/devnet-monitor/devnet-monitor heimdall --enclave pos    # CL blocks progressing
+scripts/devnet-monitor/devnet-monitor spans --enclave pos       # span production
+scripts/devnet-monitor/devnet-monitor milestones --enclave pos  # milestone production
+scripts/devnet-monitor/devnet-monitor checkpoints --enclave pos # checkpoint committed
 
 # 6. Tear down
 kurtosis enclave rm --force pos

@@ -26,9 +26,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+SCHEMA = "kurtosis-pos.perf.v1"
+
+# Identifiers that are rendered verbatim into the Markdown PR comment
+# (metadata.job, metadata.flavour, metadata.l1_backend, phases[].phase). The artifacts are the
+# least-trusted input this script consumes — they come from whichever run
+# triggered perf-report.yaml — so anything outside this charset (backticks,
+# pipes, newlines, HTML) is rejected rather than risk breaking out of a
+# table cell and injecting content into a bot-authored comment.
+_IDENT_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 # Known numeric extras and their display unit. Order matters: the first key
 # present in a phase's extras is the one shown in the table.
@@ -62,6 +73,7 @@ class JobReport:
     job: str
     flavour: str | None
     phases: list[PhaseRecord]
+    l1_backend: str | None = None
 
 
 @dataclass
@@ -85,26 +97,71 @@ class BaselineStats:
         return sum(self.samples) / len(self.samples) if self.samples else None
 
 
+def _ident(value: object, what: str) -> str:
+    if not isinstance(value, str) or not _IDENT_RE.match(value):
+        raise ValueError(f"{what} {value!r} is not a valid identifier")
+    return value
+
+
+def _parse_run_file(data: object) -> JobReport:
+    """Validate one perf-*.json document and build its JobReport.
+
+    Raises ValueError on any structural or identifier problem so the caller
+    can skip the whole file — a partially-trusted record is worse than none.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("top-level value is not an object")
+    if data.get("schema") != SCHEMA:
+        raise ValueError(f"schema {data.get('schema')!r} != {SCHEMA!r}")
+    meta = data.get("metadata", {})
+    if not isinstance(meta, dict):
+        raise ValueError("metadata is not an object")
+    job = _ident(meta.get("job", "unknown"), "metadata.job")
+    flavour = meta.get("flavour")
+    if flavour is not None:
+        flavour = _ident(flavour, "metadata.flavour")
+    l1_backend = meta.get("l1_backend")
+    if l1_backend is not None:
+        l1_backend = _ident(l1_backend, "metadata.l1_backend")
+    raw_phases = data.get("phases", [])
+    if not isinstance(raw_phases, list):
+        raise ValueError("phases is not a list")
+    phases = []
+    for p in raw_phases:
+        if not isinstance(p, dict):
+            raise ValueError("phase entry is not an object")
+        extras = p.get("extras", {})
+        if not isinstance(extras, dict):
+            raise ValueError("phase extras is not an object")
+        try:
+            duration_s = float(p.get("duration_s", 0))
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"phase duration_s {p.get('duration_s')!r}: {e}") from e
+        phases.append(
+            PhaseRecord(
+                phase=_ident(p.get("phase"), "phase"),
+                duration_s=duration_s,
+                extras=extras,
+            )
+        )
+    return JobReport(job=job, flavour=flavour, phases=phases, l1_backend=l1_backend)
+
+
 def load_run(run_dir: Path) -> list[JobReport]:
-    """Load every perf-*.json under run_dir and return one JobReport per file."""
+    """Load every perf-*.json under run_dir and return one JobReport per file.
+
+    Files that fail to parse or validate are skipped with a warning on stderr
+    rather than aborting the whole report.
+    """
     out = []
     for f in sorted(run_dir.rglob("perf-*.json")):
         try:
             with f.open() as fh:
                 data = json.load(fh)
-        except (OSError, json.JSONDecodeError) as e:
+            out.append(_parse_run_file(data))
+        except (OSError, json.JSONDecodeError, ValueError) as e:
             print(f"warning: skipping {f}: {e}", file=sys.stderr)
             continue
-        meta = data.get("metadata", {})
-        phases = [
-            PhaseRecord(
-                phase=p["phase"],
-                duration_s=float(p.get("duration_s", 0)),
-                extras=p.get("extras", {}),
-            )
-            for p in data.get("phases", [])
-        ]
-        out.append(JobReport(job=meta.get("job", "unknown"), flavour=meta.get("flavour"), phases=phases))
     return out
 
 
@@ -190,6 +247,27 @@ def _env_name(jr: JobReport) -> str:
     return jr.flavour or jr.job
 
 
+def _sort_key(jr: JobReport) -> tuple[str, str]:
+    return (_env_name(jr), jr.l1_backend or "")
+
+
+def _show_backend(jobs: list[JobReport]) -> bool:
+    return any(jr.l1_backend for jr in jobs)
+
+
+def _label_cells(jr: JobReport, show_backend: bool) -> str:
+    cells = f"| `{_env_name(jr)}` "
+    if show_backend:
+        cells += f"| `{jr.l1_backend}` " if jr.l1_backend else "| — "
+    return cells
+
+
+def _label_header(show_backend: bool) -> tuple[str, str]:
+    if show_backend:
+        return "| Env | Backend |", "|---|---|"
+    return "| Env |", "|---|"
+
+
 def _phase_by_name(jr: JobReport, name: str) -> PhaseRecord | None:
     for p in jr.phases:
         if p.phase == name:
@@ -220,7 +298,7 @@ def _single_phase_table(
 ) -> list[str]:
     rows = [
         (jr, _phase_by_name(jr, phase_name))
-        for jr in sorted(current_jobs, key=_env_name)
+        for jr in sorted(current_jobs, key=_sort_key)
     ]
     # Skip the table only when NO env recorded this phase (e.g. the deploy
     # workflow has no snapshot phases). An env missing a phase that its
@@ -228,8 +306,10 @@ def _single_phase_table(
     # is visible instead of silently dropping the env.
     if all(p is None for _, p in rows):
         return []
-    header = "| Env | Current | Baseline (min / avg / max) | Δ vs avg |"
-    sep = "|---|---|---|---|"
+    show_backend = _show_backend(current_jobs)
+    header, sep = _label_header(show_backend)
+    header += " Current | Baseline (min / avg / max) | Δ vs avg |"
+    sep += "---|---|---|"
     if compare_to:
         header += f" {compare_label} |"
         sep += "---|"
@@ -244,14 +324,14 @@ def _single_phase_table(
     for jr, p in rows:
         stats = baselines.get((jr.job, phase_name), BaselineStats())
         if p is None:
-            row = f"| `{_env_name(jr)}` | n/a ❌ | {fmt_baseline(stats, 's')} | — |"
+            row = f"{_label_cells(jr, show_backend)}| n/a ❌ | {fmt_baseline(stats, 's')} | — |"
             if compare_to:
                 row += " — |"
             row += f" {stats.count} |"
             out.append(row)
             continue
         row = (
-            f"| `{_env_name(jr)}` | {fmt_value(p)} | {fmt_baseline(stats, unit_hint(p))} "
+            f"{_label_cells(jr, show_backend)}| {fmt_value(p)} | {fmt_baseline(stats, unit_hint(p))} "
             f"| {fmt_delta(p, stats)} |"
         )
         if compare_to:
@@ -268,7 +348,7 @@ def _snapshot_table(
     baselines: dict[tuple[str, str], BaselineStats],
 ) -> list[str]:
     rows = []
-    for jr in sorted(current_jobs, key=_env_name):
+    for jr in sorted(current_jobs, key=_sort_key):
         build = _phase_by_name(jr, "snapshot-build")
         size = _phase_by_name(jr, "snapshot-image-size")
         rows.append((jr, build, size))
@@ -276,17 +356,19 @@ def _snapshot_table(
     # phases at all; a single failed env still gets a row.
     if all(build is None and size is None for _, build, size in rows):
         return []
+    show_backend = _show_backend(current_jobs)
+    header, sep = _label_header(show_backend)
     out = [
         "### Snapshot",
         "",
-        "| Env | Build time | Image size | Δ build | Δ size | N build | N size |",
-        "|---|---|---|---|---|---|---|",
+        header + " Build time | Image size | Δ build | Δ size | N build | N size |",
+        sep + "---|---|---|---|---|---|",
     ]
     for jr, build, size in rows:
         build_stats = baselines.get((jr.job, "snapshot-build"), BaselineStats())
         size_stats = baselines.get((jr.job, "snapshot-image-size"), BaselineStats())
         out.append(
-            f"| `{_env_name(jr)}` "
+            f"{_label_cells(jr, show_backend)}"
             f"| {fmt_value(build) if build else 'n/a ❌'} "
             f"| {fmt_value(size) if size else 'n/a ❌'} "
             f"| {fmt_delta(build, build_stats) if build else '—'} "

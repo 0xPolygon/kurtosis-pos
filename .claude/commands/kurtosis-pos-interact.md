@@ -1,6 +1,6 @@
 ---
 name: kurtosis-pos-interact
-description: Interact with a running Polygon PoS devnet. Covers enclave inspection, service logs and shells, port access, cast chain interaction, monitoring health checks, observability stack, and EIP-2935 verification.
+description: Interact with a running Polygon PoS devnet. Covers enclave inspection, service logs and shells, port access, cast chain interaction, monitoring health checks, and the observability stack.
 allowed-tools: Bash, Read, Glob, Grep
 compatibility: Requires a running kurtosis-pos enclave.
 ---
@@ -100,27 +100,27 @@ polycli loadtest --rpc-url "$RPC_URL" --private-key "$PK" --verbosity 700 --requ
 
 ## Health monitors
 
-Run these after deploy to confirm the devnet is healthy. Each subcommand polls until the condition is met or times out. Build the binary once with `cd tools/devnet-monitor && go build -o devnet-monitor .` (or run via `go run ./tools/devnet-monitor`).
+Run these after deploy to confirm the devnet is healthy. Each subcommand polls until the condition is met or times out. Build the binary once with `cd scripts/devnet-monitor && go build -o devnet-monitor .` (or run via `go run ./scripts/devnet-monitor`).
 
 ```bash
 # Poll all Bor EL RPCs until +40 blocks past startup baseline (sends txs to stimulate progress)
-tools/devnet-monitor/devnet-monitor bor --enclave pos
-tools/devnet-monitor/devnet-monitor bor --enclave my-enclave --min-blocks 80 --timeout 10m
+scripts/devnet-monitor/devnet-monitor bor --enclave pos
+scripts/devnet-monitor/devnet-monitor bor --enclave my-enclave --min-blocks 80 --timeout 10m
 
 # Poll Heimdall for CL block progress
-tools/devnet-monitor/devnet-monitor heimdall --enclave pos
+scripts/devnet-monitor/devnet-monitor heimdall --enclave pos
 
 # Poll until ≥1 span produced
-tools/devnet-monitor/devnet-monitor spans --enclave pos
+scripts/devnet-monitor/devnet-monitor spans --enclave pos
 
 # Poll until ≥1 milestone produced
-tools/devnet-monitor/devnet-monitor milestones --enclave pos
+scripts/devnet-monitor/devnet-monitor milestones --enclave pos
 
 # Poll until ≥1 checkpoint committed to L1
-tools/devnet-monitor/devnet-monitor checkpoints --enclave pos
+scripts/devnet-monitor/devnet-monitor checkpoints --enclave pos
 
 # Run every probe in parallel
-tools/devnet-monitor/devnet-monitor all --enclave pos
+scripts/devnet-monitor/devnet-monitor all --enclave pos
 ```
 
 ---
@@ -143,18 +143,6 @@ kurtosis port print pos grafana http
 
 # Get Panoptichain URL
 kurtosis port print pos panoptichain http
-```
-
----
-
-## EIP-2935 verification
-
-Verifies that historical block hashes are stored in the `0x0000F9...2935` contract (activated at the Rio hard fork).
-
-```bash
-# Verify against the L2 RPC — checks the last n blocks (default: 10)
-RPC_URL=$(kurtosis port print pos l2-el-0-bor-heimdall-v2-validator rpc)
-./scripts/verify_eip2935.sh $RPC_URL 20
 ```
 
 ---

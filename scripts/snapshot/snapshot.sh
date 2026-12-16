@@ -56,17 +56,13 @@ wait_for_rpcs_to_reach_block() {
   return 1
 }
 
-##############################################################################
-# UTILITY FUNCTIONS
-##############################################################################
-
 # List enclave containers, excluding kurtosis internals and ephemeral jobs.
 # Usage: get_enclave_containers <enclave_name> [--all]
 get_enclave_containers() {
   local enclave_name="$1"
   local extra_args="${2:-}"
   docker ps $extra_args --filter "network=kt-$enclave_name" --format "{{.Names}}" |
-    grep -Ev "kurtosis|files-artifacts-expander|validator-key-generation|matic-to-pol-migration|validator-share-upgrade|el-genesis-timestamp|read|run|reader|deriver|deployer|generator|monitor"
+    grep -Ev "kurtosis|files-artifacts-expander|validator-key-generation|matic-to-pol-migration|validator-share-upgrade|read|run|reader|deriver|deployer|generator|monitor"
 }
 
 ##############################################################################
@@ -130,7 +126,7 @@ backup_docker_volumes() {
   # ship zstd; doing apk add inside every parallel worker would hammer the apk
   # mirror and serialize on its lock. Build-once, reuse-many is the same pattern
   # as the original docker pull, just one layer up.
-  local alpine_image="alpine@sha256:5b10f432ef3da1b8d4c7eb6c487f2f5a8f096bc91145e68878dd4a5019afde11"
+  local alpine_image="${SNAPSHOT_ALPINE_IMAGE:-alpine@sha256:5b10f432ef3da1b8d4c7eb6c487f2f5a8f096bc91145e68878dd4a5019afde11}"
   local alpine_zstd_image="kurtosis-pos-alpine-zstd:local"
   if ! docker image inspect "$alpine_zstd_image" > /dev/null 2>&1; then
     docker build --quiet --tag "$alpine_zstd_image" - << EOF > /dev/null
@@ -194,10 +190,17 @@ generate_docker_compose() {
 configure_networks() {
   local docker_compose_file="$1"
 
-  # Replace networks section with single network named after enclave
+  # Replace networks section with single network named after enclave, on a
+  # fixed subnet so every service can be pinned to a static address (see
+  # add_network_aliases).
   yq --in-place --yaml-output \
     --arg new_network "$enclave_name" \
-    '.networks = {($new_network): {name: $new_network}}' "$docker_compose_file"
+    --arg prefix "$subnet_prefix" '
+        .networks = {($new_network): {
+            name: $new_network,
+            ipam: {config: [{subnet: ($prefix + ".0/24"), gateway: ($prefix + ".1")}]}
+        }}
+    ' "$docker_compose_file"
 
   # Update all service network references to use enclave name
   yq --in-place --yaml-output \
@@ -263,6 +266,10 @@ sanitize_volume_names() {
 
   # Sort volumes alphabetically
   yq --in-place --yaml-output '.volumes = (.volumes | to_entries | sort_by(.key) | from_entries)' "$docker_compose_file"
+
+  # docker-autocompose declares every volume `external`, which `down --volumes`
+  # never removes. Let compose own them under their fixed names instead.
+  yq --in-place --yaml-output '.volumes |= with_entries(.value = {name: .key})' "$docker_compose_file"
 }
 
 rename_file_artifact_volumes() {
@@ -310,29 +317,36 @@ rename_data_volumes() {
 add_network_aliases() {
   local docker_compose_file="$1"
 
+  # Static addresses: heimdall validators crash-restart at startup (see
+  # configure_service_dependencies), and a restarted container would otherwise
+  # get a new IP. cometBFT resolves persistent_peers once and keeps redialing
+  # the old IP, so an RPC node that started earlier ends up peerless forever.
   yq --in-place --yaml-output \
     --arg new_network "$enclave_name" \
-    --arg enclave_prefix "${enclave_name}-" '
-        .services |= with_entries(
+    --arg enclave_prefix "${enclave_name}-" \
+    --arg prefix "$subnet_prefix" '
+        if (.services | length) > 240 then error("too many services for a /24 subnet") else . end |
+        .services |= (to_entries | sort_by(.key) | to_entries | map(
+            .key as $i | .value |
             .value.networks = {
                 ($new_network): {
-                    aliases: [.key | sub("^" + $enclave_prefix; "")]
+                    aliases: [.key | sub("^" + $enclave_prefix; "")],
+                    ipv4_address: ($prefix + "." + (($i + 10) | tostring))
                 }
             }
-        )
+        ) | from_entries)
     ' "$docker_compose_file"
 }
 
 configure_service_dependencies() {
   local docker_compose_file="$1"
 
-  # L2: CL (validator) does NOT depend on its paired RabbitMQ.
-  # Heimdall's bridge connector panics with a SIGSEGV if the AMQP endpoint is
-  # not yet reachable (bridge/queue.NewQueueConnector nil-deref). With
-  # `restart: unless-stopped` (set by add_restart_policy below), heimdall
-  # crashes once at startup, restarts ~2s later, and rabbit is up by then.
-  # This race-start saves ~6s that the old `depends_on: service_healthy`
-  # chain spent waiting on rabbit's start_period.
+  # L2: CL (validator) depends on its paired RabbitMQ being healthy.
+  # Since heimdall-v2 v0.14.2 the bridge connector returns the AMQP dial error
+  # instead of panicking: the REST and gRPC servers shut down but the process
+  # stays up, so `restart: unless-stopped` never fires and heimdall stays
+  # unhealthy forever. Rabbit's healthcheck is fast, so waiting for it only
+  # costs a few seconds.
   #
   # L2: CL (rpc/archive) DOES depend on a validator CL — forces RPCs to start
   # AFTER the validator's container is up, so Docker's embedded DNS has
@@ -361,9 +375,9 @@ configure_service_dependencies() {
                 (.key | capture("^" + $enclave_name + "-l2-cl-(?<idx>[0-9]+)-")) as $match |
                 ($enclave_name + "-l2-cl-" + $match.idx + "-rabbitmq") as $rmq |
                 if ($all_services | index($rmq)) then
-                    # Has its own rabbitmq → this is a validator. No depends_on,
-                    # rely on restart: unless-stopped to recover from the race.
-                    del(.value.depends_on)
+                    # Has its own rabbitmq → this is a validator. Wait for it, the
+                    # bridge no longer recovers from an early AMQP failure.
+                    .value.depends_on = {($rmq): {"condition": "service_healthy"}}
                 elif $ref_validator_cl != null and .key != $ref_validator_cl then
                     # No rabbitmq sibling → this is rpc/archive. Keep the
                     # dependency on a validator-CL for DNS warm-up.
@@ -424,13 +438,14 @@ add_health_checks() {
         )
     ' "$docker_compose_file"
 
-  # Heimdall health check
+  # Heimdall health check. The spans endpoint is served from local state, so
+  # also require cometBFT to have left blocksync: a peerless node never does.
   yq --in-place --yaml-output \
     --arg enclave_name "$enclave_name" '
         .services |= with_entries(
             if .key | test("^" + $enclave_name + "-l2-cl-[0-9]+-heimdall") then
                 .value.healthcheck = {
-                    "test": ["CMD", "wget", "--spider", "-q", "-T", "5", "http://localhost:1317/bor/spans/latest"],
+                    "test": ["CMD-SHELL", "wget --spider -q -T 5 http://localhost:1317/bor/spans/latest && wget -q -T 5 -O - http://localhost:26657/status | grep -Eq \"\\\"catching_up\\\": ?false\""],
                     "interval": "5s",
                     "start_interval": "250ms",
                     "timeout": "10s",
@@ -554,11 +569,8 @@ make_heimdall_commands_idempotent() {
     ' "$docker_compose_file"
 }
 
-# Add restart: unless-stopped to all services. Heimdall validator panics with a
-# nil-deref when it can't reach rabbitmq AMQP at startup, and container-proc-manager
-# swallows the panic to exit code 0 — so `on-failure` (which only restarts on
-# non-zero exits) wouldn't fire. `unless-stopped` restarts on any exit and lets
-# the validator self-heal once rabbit is up.
+# Add restart: unless-stopped to all services, so a container that exits (e.g. a
+# heimdall panic at startup) comes back on its own.
 add_restart_policy() {
   local docker_compose_file="$1"
   yq --in-place --yaml-output '.services[] |= (.restart = "unless-stopped")' "$docker_compose_file"
@@ -623,21 +635,86 @@ if [[ -z "$enclave_name" ]]; then
 fi
 log_info "Using enclave name: $enclave_name"
 
-target_block=128 # Rio HF activation block
+# Left as a compose variable so a restore can move the /24 if it overlaps a
+# local network: POS_DEVNET_SUBNET_PREFIX=10.99.7 ./scripts/snapshot/restore.sh
+# shellcheck disable=SC2016
+subnet_prefix='${POS_DEVNET_SUBNET_PREFIX:-10.86.42}'
+
+# Rio is active from block 0; wait 32 blocks (2 sprints) before snapshotting.
+target_block=32
 log_info "Waiting for L2 to reach block $target_block"
 wait_for_rpcs_to_reach_block "$enclave_name" "$target_block"
 
-# Wait for heimdall's view of L1 checkpoint acks to catch up with L1's
-# actual `currentHeaderBlock`. There's a race window where L1 has emitted
-# `NewHeaderBlock(N)` but heimdall's bridge listener hasn't yet polled the
-# emitting block, so heimdall's `ack_count` lags L1 by one. Snapshotting
-# in that window leaves the restored chain unable to ever observe ack #N
-# (the listener resumes from past the emission block and never replays
-# old events), permanently breaking checkpoint progression.
-wait_for_checkpoint_quiescence() {
+# Extract kurtosis file artifacts that post-restore e2e tests need.
+# `kurtosis files inspect` only works on a live enclave, so we have to grab
+# them now and ship them inside the snapshot image alongside the volumes and
+# compose. Two artifacts are needed:
+#   - pos-contract-addresses/contractAddresses.json: every L1/L2 bridge,
+#     predicate, and dummy-token address (used by every bridge/withdraw test).
+#   - l2-el-genesis/genesis.json: contains config.bor.stateReceiverContract
+#     (L2_STATE_RECEIVER_ADDRESS, used by state-sync helpers).
+contract_addresses_tmp=$(mktemp)
+l2_genesis_tmp=$(mktemp)
+anvil_state_tmp=""
+trap 'rm -f "$contract_addresses_tmp" "$l2_genesis_tmp" "$anvil_state_tmp"' EXIT
+log_info "Extracting kurtosis file artifacts"
+# kurtosis files inspect prepends a "File contents:" banner. Strip everything
+# before the first '{' and re-format with jq so the output is canonical JSON.
+kurtosis files inspect "$enclave_name" pos-contract-addresses contractAddresses.json |
+  sed -n '/^{/,$p' | jq . > "$contract_addresses_tmp"
+kurtosis files inspect "$enclave_name" l2-el-genesis genesis.json |
+  sed -n '/^{/,$p' | jq . > "$l2_genesis_tmp"
+log_info "File artifacts extracted (contractAddresses.json: $(wc -c < "$contract_addresses_tmp") bytes, l2-genesis.json: $(wc -c < "$l2_genesis_tmp") bytes)"
+
+stop_tier() {
+  local tier_name="$1"
+  shift
+  local containers=("$@")
+  [[ ${#containers[@]} -eq 0 ]] && return
+  log_info "Stopping ${tier_name} (${#containers[@]} containers)"
+  for c in "${containers[@]}"; do
+    docker stop --timeout=120 "$c" &
+  done
+  wait
+  log_info "${tier_name} stopped"
+}
+
+mapfile -t all_containers < <(get_enclave_containers "$enclave_name")
+
+l1_containers=()
+cl_containers=()
+el_containers=()
+rabbitmq_containers=()
+other_containers=()
+for c in "${all_containers[@]}"; do
+  case "$c" in
+    anvil--* | el-[0-9]*-* | cl-[0-9]*-* | vc-[0-9]*-*) l1_containers+=("$c") ;;
+    *l2-cl-*heimdall*) cl_containers+=("$c") ;;
+    *l2-el-*) el_containers+=("$c") ;;
+    *l2-cl-*rabbitmq*)
+      rabbitmq_containers+=("$c")
+      other_containers+=("$c")
+      ;;
+    *) other_containers+=("$c") ;;
+  esac
+done
+
+# Every L1 <-> heimdall flow (checkpoints, acks, state syncs) runs through
+# heimdall's bridge, and a snapshot taken mid-flow restores into a devnet that
+# can never finish it (e.g. a checkpoint buffered in heimdall but never
+# submitted: on restore it has expired, a new proposal replaces it, the bridge
+# still pushes the old one to L1 and the mismatching ack stalls checkpoints).
+#
+# bor blocks are the only trigger for new checkpoints: the bridge proposes on
+# new bor headers, and validators vote NO on any proposal while bor is down.
+# In-flight work does not need bor: submitting an approved checkpoint and
+# voting on its ack only read heimdall and L1. So stop bor, then let heimdall
+# and L1 run until every flow is drained. Nothing can start a new flow after
+# that, so the state no longer depends on when each container stops.
+wait_for_cross_chain_drain() {
   local enclave_name="$1"
 
-  local cl_api_url root_chain_proxy l1_rpc_url cl_service
+  local cl_api_url root_chain_proxy state_sender l1_rpc_url cl_service
   # Pick the first L2 CL validator regardless of el/cl flavour or archive suffix.
   # `validator` is a `kind`, so the suffix is always `-validator` or `-validator-archive`.
   cl_service=$(docker ps --filter "network=kt-$enclave_name" --format "{{.Names}}" |
@@ -655,33 +732,105 @@ wait_for_checkpoint_quiescence() {
   # given enclave.
   l1_rpc_url=$(kurtosis port print "$enclave_name" anvil rpc 2> /dev/null ||
     kurtosis port print "$enclave_name" el-1-geth-lighthouse rpc)
-  root_chain_proxy=$(kurtosis files inspect "$enclave_name" pos-contract-addresses contractAddresses.json |
-    sed -n '/^{/,$p' | jq -r '.root.RootChainProxy')
+  root_chain_proxy=$(jq -r '.root.RootChainProxy' "$contract_addresses_tmp")
+  state_sender=$(jq -r '.root.StateSender' "$contract_addresses_tmp")
+  # Without a queue to read, the bridge task check below would always pass.
+  if [[ ${#rabbitmq_containers[@]} -eq 0 ]]; then
+    log_error "No L2 CL rabbitmq container found in enclave '$enclave_name'"
+    return 1
+  fi
+  local queue_counts_dir
+  queue_counts_dir=$(mktemp -d)
 
-  local num_steps=60
-  for step in $(seq 1 "$num_steps"); do
+  # A proposal or ack voted YES in heimdall block N is only applied in block
+  # N+1, so a drained reading must still hold a few blocks later.
+  local settle_blocks=3
+  local timeout_seconds=600 previous_state="" drained_since_height=""
+  # Highest record id up to which heimdall holds every state sync. Committed
+  # records stay, so each poll only probes the ids above it.
+  local committed_state_syncs=0
+  local deadline=$((SECONDS + timeout_seconds)) step=0
+  while ((SECONDS < deadline)); do
+    step=$((step + 1))
+    local l1_header_block l1_acks l1_state_syncs heimdall_acks heimdall_state_syncs buffered_end_block queued_tasks height state
     # `currentHeaderBlock()` returns the next-slot id (multiples of
     # ChildChainBlockInterval=10000); divide to get the count of acks on L1.
-    local l1_header_block l1_acks heimdall_acks
-    l1_header_block=$(cast call --rpc-url "$l1_rpc_url" "$root_chain_proxy" "currentHeaderBlock()(uint256)" 2> /dev/null | head -n 1 | awk '{print $1}')
-    l1_acks=$((l1_header_block / 10000))
-    heimdall_acks=$(curl -sf "$cl_api_url/checkpoints/count" 2> /dev/null | jq -r '.ack_count // 0')
-
-    log_info "Checkpoint quiescence check ${step}/${num_steps}: L1 acks=${l1_acks}, heimdall ack_count=${heimdall_acks}"
-    # The L1 contract counter advances *before* heimdall sees the ack;
-    # quiescent means heimdall has caught up to the L1 truth.
-    if [[ "${heimdall_acks}" -ge 1 && "${heimdall_acks}" -ge "${l1_acks}" ]]; then
-      log_info "Checkpoint flow is quiescent (L1 acks=${l1_acks}, heimdall ack_count=${heimdall_acks})"
-      return 0
+    l1_header_block=$(cast call --rpc-url "$l1_rpc_url" "$root_chain_proxy" "currentHeaderBlock()(uint256)" 2> /dev/null | awk 'NR==1 {print $1}' || true)
+    l1_state_syncs=$(cast call --rpc-url "$l1_rpc_url" "$state_sender" "counter()(uint256)" 2> /dev/null | awk 'NR==1 {print $1}' || true)
+    heimdall_acks=$(curl -sf "$cl_api_url/checkpoints/count" 2> /dev/null | jq -r '.ack_count // "0"' || true)
+    # Probe each record id: `/clerk/event-records/latest-id` returns L1's
+    # StateSender counter, and `/clerk/event-records/count` the highest id
+    # heimdall holds, which hides a gap below it. A missing record or a failed
+    # read stops the probe, so it can only make the drain wait longer.
+    while [[ -n "$l1_state_syncs" ]] && ((committed_state_syncs < l1_state_syncs)) &&
+      curl -sf -o /dev/null "$cl_api_url/clerk/event-records/$((committed_state_syncs + 1))" 2> /dev/null; do
+      committed_state_syncs=$((committed_state_syncs + 1))
+    done
+    heimdall_state_syncs=$committed_state_syncs
+    # An empty buffer is returned as a zero-value checkpoint.
+    buffered_end_block=$(curl -sf "$cl_api_url/checkpoints/buffer" 2> /dev/null | jq -r '.checkpoint.end_block // "0"' || true)
+    height=$(curl -sf "$cl_api_url/cosmos/base/tendermint/v1beta1/blocks/latest" 2> /dev/null | jq -r '.block.header.height // empty' || true)
+    # Bridge tasks waiting in rabbitmq, including delayed ones (acks are queued
+    # with a delay): a task lost with the queue would be lost for good.
+    # The worker consumes `machinery_tasks`; `machinery_task` gets a copy of
+    # every task that nothing consumes, and `task_*` queues hold task results.
+    # Each `rabbitmqctl` call takes about a second, so query them in parallel.
+    rm -f "$queue_counts_dir"/*
+    # A failed call leaves no count file behind.
+    for c in "${rabbitmq_containers[@]}"; do
+      (
+        queues=$(docker exec "$c" rabbitmqctl list_queues --quiet --no-table-headers name messages 2> /dev/null) &&
+          awk '$1 == "machinery_tasks" || $1 ~ /^delay\./ {s += $2} END {print s + 0}' <<< "$queues" > "$queue_counts_dir/$c"
+      ) &
+    done
+    wait
+    queued_tasks=0
+    for c in "${rabbitmq_containers[@]}"; do
+      local n
+      n=$(cat "$queue_counts_dir/$c" 2> /dev/null || true)
+      if [[ -z "$n" ]]; then
+        queued_tasks=""
+        break
+      fi
+      queued_tasks=$((queued_tasks + n))
+    done
+    # A failed read must not pass for an idle value.
+    if [[ -z "$l1_header_block" || -z "$l1_state_syncs" || -z "$heimdall_acks" || -z "$heimdall_state_syncs" || -z "$buffered_end_block" || -z "$height" || -z "$queued_tasks" ]]; then
+      log_info "Drain check ${step}: read failed, retrying"
+      drained_since_height=""
+      sleep 1
+      continue
     fi
-    sleep 10
+    l1_acks=$((l1_header_block / 10000))
+
+    state="L1 acks=${l1_acks}, heimdall ack_count=${heimdall_acks}, buffered end_block=${buffered_end_block}, L1 state syncs=${l1_state_syncs}, heimdall state syncs=${heimdall_state_syncs}, queued bridge tasks=${queued_tasks}"
+    if [[ "$state" != "$previous_state" ]]; then
+      log_info "Drain check ${step} (heimdall height ${height}): ${state}"
+      previous_state="$state"
+      drained_since_height=""
+    fi
+    if [[ "$heimdall_acks" -ge 1 && "$heimdall_acks" == "$l1_acks" && "$buffered_end_block" == "0" &&
+      "$heimdall_state_syncs" == "$l1_state_syncs" && "$queued_tasks" == "0" ]]; then
+      drained_since_height=${drained_since_height:-$height}
+      if [[ "$((height - drained_since_height))" -ge "$settle_blocks" ]]; then
+        log_info "Cross-chain flows drained and stable for ${settle_blocks} heimdall blocks (${state})"
+        drained_l1_acks="$l1_acks"
+        rm -r "$queue_counts_dir"
+        return 0
+      fi
+    else
+      drained_since_height=""
+    fi
+    sleep 1
   done
-  log_error "Checkpoint flow did not reach quiescence within $num_steps steps"
+  rm -r "$queue_counts_dir"
+  log_error "Cross-chain flows did not drain within ${timeout_seconds}s"
   return 1
 }
 
-log_info "Waiting for heimdall's checkpoint ack_count to catch up with L1"
-wait_for_checkpoint_quiescence "$enclave_name"
+stop_tier "L2 EL (bor)" "${el_containers[@]}"
+log_info "Waiting for cross-chain flows to drain"
+wait_for_cross_chain_drain "$enclave_name"
 
 # Persist the anvil L1 backend's post-deploy state into the snapshot. anvil
 # boots `--load-state /opt/anvil/genesis.json --dump-state /tmp/state_dump.json`
@@ -693,9 +842,8 @@ wait_for_checkpoint_quiescence "$enclave_name"
 # /anvil-state.hex (the same image-file bake contractAddresses.json uses — a
 # `docker cp` into the live /opt/anvil files-artifact volume does NOT survive
 # volume capture). restore.sh replays it via `anvil_loadState`. Captured after
-# quiescence so it's consistent with heimdall's acked checkpoints. No-op under
+# the drain so it's consistent with heimdall's acked checkpoints. No-op under
 # the ethereum-package L1 backend, which has no anvil service.
-anvil_state_tmp=""
 anvil_rpc_url=$(kurtosis port print "$enclave_name" anvil rpc 2> /dev/null || true)
 if [[ -n "$anvil_rpc_url" ]]; then
   log_info "Capturing anvil L1 state via ${anvil_rpc_url} (anvil_dumpState)"
@@ -711,61 +859,21 @@ if [[ -n "$anvil_rpc_url" ]]; then
     exit 1
   fi
   log_info "Captured $(wc -c < "$anvil_state_tmp") bytes of anvil state for /anvil-state.hex"
+  # The dump, not the container stop, freezes the restored L1: an ack mined
+  # since the drain would reach heimdall but be missing from the dump.
+  root_chain_proxy=$(jq -r '.root.RootChainProxy' "$contract_addresses_tmp")
+  l1_header_block_after_dump=$(cast call --rpc-url "$anvil_rpc_url" "$root_chain_proxy" "currentHeaderBlock()(uint256)" | awk '{print $1}')
+  if [[ "$((l1_header_block_after_dump / 10000))" != "$drained_l1_acks" ]]; then
+    log_error "A checkpoint ack landed on L1 during the anvil state dump (acks: ${drained_l1_acks} -> $((l1_header_block_after_dump / 10000)))"
+    exit 1
+  fi
 fi
 
-# Extract kurtosis file artifacts that post-restore e2e tests need.
-# `kurtosis files inspect` only works on a live enclave, so we have to grab
-# them now and ship them inside the snapshot image alongside the volumes and
-# compose. Two artifacts are needed:
-#   - pos-contract-addresses/contractAddresses.json: every L1/L2 bridge,
-#     predicate, and dummy-token address (used by every bridge/withdraw test).
-#   - l2-el-genesis/genesis.json: contains config.bor.stateReceiverContract
-#     (L2_STATE_RECEIVER_ADDRESS, used by state-sync helpers).
-contract_addresses_tmp=$(mktemp)
-l2_genesis_tmp=$(mktemp)
-trap "rm -f '$contract_addresses_tmp' '$l2_genesis_tmp' '$anvil_state_tmp'" EXIT
-log_info "Extracting kurtosis file artifacts"
-# kurtosis files inspect prepends a "File contents:" banner. Strip everything
-# before the first '{' and re-format with jq so the output is canonical JSON.
-kurtosis files inspect "$enclave_name" pos-contract-addresses contractAddresses.json |
-  sed -n '/^{/,$p' | jq . > "$contract_addresses_tmp"
-kurtosis files inspect "$enclave_name" l2-el-genesis genesis.json |
-  sed -n '/^{/,$p' | jq . > "$l2_genesis_tmp"
-log_info "File artifacts extracted (contractAddresses.json: $(wc -c < "$contract_addresses_tmp") bytes, l2-genesis.json: $(wc -c < "$l2_genesis_tmp") bytes)"
-
-# Stop containers in dependency order to avoid app/store divergence:
-# 1. L2 CL (heimdall) first — stops block production at consensus layer
-# 2. L2 EL (bor) second — bor flushes its head-pointer atomically with no new blocks arriving
-# 3. Everything else last (rabbitmq, L1, vc, init/migration jobs)
-# Within each tier, stop in parallel; wait for the tier to fully drain before moving on.
-stop_tier() {
-  local tier_name="$1"
-  shift
-  local containers=("$@")
-  [[ ${#containers[@]} -eq 0 ]] && return
-  log_info "Stopping ${tier_name} (${#containers[@]} containers)"
-  for c in "${containers[@]}"; do
-    docker stop --timeout=120 "$c" &
-  done
-  wait
-  log_info "${tier_name} stopped"
-}
-
-mapfile -t all_containers < <(get_enclave_containers "$enclave_name")
-
-cl_containers=()
-el_containers=()
-other_containers=()
-for c in "${all_containers[@]}"; do
-  case "$c" in
-    *l2-cl-*heimdall*) cl_containers+=("$c") ;;
-    *l2-el-*) el_containers+=("$c") ;;
-    *) other_containers+=("$c") ;;
-  esac
-done
-
+# Flows are drained and bor is down, so nothing can change cross-chain state
+# any more: the stop order no longer matters for consistency. heimdall still
+# goes before rabbitmq, which it panics without.
+stop_tier "L1" "${l1_containers[@]}"
 stop_tier "L2 CL (heimdall)" "${cl_containers[@]}"
-stop_tier "L2 EL (bor)" "${el_containers[@]}"
 stop_tier "remaining containers" "${other_containers[@]}"
 log_info "All containers stopped"
 

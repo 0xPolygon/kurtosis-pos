@@ -6,9 +6,10 @@ Extracts version information from:
 1. `IMAGES` in src/config/constants.star — the container images we deploy.
 2. The `replace` block of kurtosis.yml — the external Kurtosis packages we pin.
 
-Both are compared against their upstream GitHub releases (or branch HEAD, for
-packages that ship faster than they tag) and annotated with a status. The result
-is written to matrix.json, which generate-markdown.py renders into the docs.
+All are compared against their upstream GitHub releases (or branch HEAD, for
+packages that ship faster than they tag) and annotated with a status. Hard fork
+schedules are added by hard_forks.py. The result is written to matrix.json,
+which generate-markdown.py renders into the docs.
 """
 
 import os
@@ -22,6 +23,8 @@ from typing import Dict, Optional, Tuple
 import requests
 import yaml
 
+import hard_forks
+
 
 @dataclass
 class ComponentVersion:
@@ -33,6 +36,7 @@ class ComponentVersion:
     latest_version_source_url: Optional[str] = None
     status: Optional[str] = None
     pin_reason: Optional[str] = None
+    core: bool = False
 
 
 @dataclass
@@ -48,6 +52,7 @@ class PackageVersion:
     commit_distance: Optional[str] = None
     tracking_mode: str = "release"
     pin_reason: Optional[str] = None
+    core: bool = False
 
 
 # Images from `IMAGES` mapped to the GitHub repo that releases them.
@@ -65,34 +70,70 @@ COMPONENT_REPOS = {
     "l2_el_bor_image": ("bor", "0xPolygon/bor"),
     "l2_cl_queue_image": ("rabbitmq", "rabbitmq/rabbitmq-server"),
     # additional services
+    "nginx_image": ("nginx", "nginx/nginx"),
+    "pos_gateway_image": ("pos-gateway", "0xPolygon/pos-gateway"),
     "status_checker_image": ("status-checker", "0xPolygon/status-checker"),
     # observability
     "prometheus_image": ("prometheus", "prometheus/prometheus"),
     "grafana_image": ("grafana", "grafana/grafana"),
     "panoptichain_image": ("panoptichain", "0xPolygon/panoptichain"),
     # sequence store (preconfirmation experiment)
+    "seqstore_image": ("sequence-store", "0xPolygon/sequence-store"),
     "seqstore_redpanda_image": ("redpanda", "redpanda-data/redpanda"),
     "seqstore_envoy_image": ("envoy", "envoyproxy/envoy"),
+}
+
+# Components whose upstream release tags carry a prefix other than the default
+# "v". The matrix strips it to compare versions and re-adds it when linking the
+# release; nginx tags its releases `release-1.31.6`, not `v1.31.6`.
+RELEASE_TAG_PREFIXES = {
+    "nginx_image": "release-",
+}
+
+REPO_URL = "https://github.com/0xPolygon/kurtosis-pos"
+
+# Images published to a container registry rather than released on GitHub: the
+# pos-* ones are built from docker/<name>.Dockerfile in this repo and published
+# to GHCR by publish-images.yaml, toolbox lives on Artifact Registry. "Latest"
+# is the highest tag in the registry among the tags matching the pattern. An image
+# revision suffix (`-r<n>`, see IMAGE_REVISION) is ignored when comparing versions.
+BUILT_IMAGES = {
+    "pos_contract_deployer_image": ("pos-contract-deployer", r"\d+\.\d+\.\d+"),
+    # Tagged with the genesis-contracts commit sha.
+    "pos_el_genesis_builder_image": ("pos-el-genesis-builder", r"[0-9a-f]{7,40}(-r\d+)?"),
+    "pos_validator_config_generator_image": ("pos-validator-config-generator", r"\d+\.\d+\.\d+(-r\d+)?"),
+    "toolbox_image": ("toolbox", r"\d+\.\d+\.\d+"),
+    # Commit sha tags cannot be ordered: the latest is the last one uploaded.
+    "ethstats_server_image": ("ethstats-server", r"[0-9a-f]{7,40}"),
+}
+
+# Suffix of a rebuild of the same upstream version (`ARG IMAGE_REVISION` in the Dockerfiles).
+IMAGE_REVISION = re.compile(r"-r\d+$")
+
+# Built images tagged with the commit sha of an upstream repo. Shas cannot be
+# ordered from a registry, so "latest" is the HEAD of that repo's default branch:
+# the image is behind when upstream has moved on.
+UPSTREAM_TAGGED_IMAGES = {
+    "pos_el_genesis_builder_image": "0xPolygon/genesis-contracts",
 }
 
 # Images intentionally left out of the matrix, with the reason. Keeping this
 # explicit means a newly added image that lands in neither table is a visible
 # gap rather than a silent omission — main() prints a warning for those.
-SKIPPED_IMAGES = {
-    # Built from docker/*.Dockerfile in this repo and published by
-    # publish-images.yaml, so there is no upstream release to track: the tag is
-    # whatever we last published.
-    "pos_contract_deployer_image": "built in this repo (docker/)",
-    "pos_el_genesis_builder_image": "built in this repo (docker/)",
-    "pos_validator_config_generator_image": "built in this repo (docker/)",
-    # Hosted on Google Artifact Registry with commit-sha tags and no public
-    # GitHub release stream to compare against.
-    "toolbox_image": "internal image on Artifact Registry",
-    "ethstats_server_image": "internal image on Artifact Registry",
+SKIPPED_IMAGES: Dict[str, str] = {}
+
+# Images the devnet cannot run without: the L1 (geth and lighthouse, or anvil),
+# the L2 clients and what deploys them. Everything else (observability, spammers, status checker, the sequence
+# store experiment) is an additional service. Keys are `IMAGES` keys.
+CORE_IMAGES = {
+    "l1_el_image", "l1_cl_image", "l1_anvil_image",
+    "l2_cl_heimdall_v2_image", "l2_el_bor_image", "l2_cl_queue_image",
+    "pos_contract_deployer_image", "pos_el_genesis_builder_image",
+    "pos_validator_config_generator_image",
 }
 
 # Components deliberately held back from the latest stable release, keyed by
-# component name. These render as "pinned" instead of "behind stable" so that
+# their `IMAGES` key (e.g. "l2_el_bor_image"). These render as "pinned" instead of "behind" so that
 # genuine regressions stay visible in the matrix.
 #
 # Keep every reason in the same short form: "Only supports <component> <line> so far."
@@ -102,29 +143,14 @@ PINNED_VERSIONS: Dict[str, str] = {}
 # Same convention as PINNED_VERSIONS.
 PINNED_PACKAGES: Dict[str, str] = {}
 
-# What "latest" means for each package, keyed by package locator.
-#
-# - "release" (default): compare the pin against the latest release/tag. Right
-#   for packages that tag every change worth consuming.
-# - "head": compare the pin against the default branch HEAD. Right for packages
-#   that release rarely and expect consumers to pin commits — ethereum-package
-#   keeps shipping daily well after its last tag, so measuring against that tag
-#   reports "newer than stable" forever and hides real drift.
-PACKAGE_TRACKING_MODE = {
-    "github.com/ethpandaops/ethereum-package": "head",
-}
+# Packages the devnet cannot run without (the default L1); the rest is additional.
+# Keys are package locators.
+CORE_PACKAGES = {"github.com/ethpandaops/ethereum-package"}
 
-# A head-tracked pin is always behind HEAD on an active upstream, so distance
-# alone is not a signal. Alarm once the pin is old enough that we are plausibly
-# missing fixes: these packages ship most days, so two weeks is already a
-# meaningful gap.
-HEAD_TRACKING_STALE_AFTER_DAYS = 14
-
-STATUS_MATCHES = "matches stable"
-STATUS_BEHIND = "behind stable"
-STATUS_NEWER = "newer than stable"
+STATUS_MATCHES = "up to date"
+STATUS_BEHIND = "behind"
+STATUS_NEWER = "ahead"
 STATUS_PINNED = "pinned"
-STATUS_TRACKING_HEAD = "tracking head"
 
 
 class VersionMatrixExtractor:
@@ -141,7 +167,7 @@ class VersionMatrixExtractor:
         """Extract image versions from the `IMAGES` dict in constants.star.
 
         Returns (components, unknown_keys) where unknown_keys lists image keys
-        that are in neither COMPONENT_REPOS nor SKIPPED_IMAGES.
+        that are in none of COMPONENT_REPOS, BUILT_IMAGES and SKIPPED_IMAGES.
         """
         components: Dict[str, ComponentVersion] = {}
         unknown_keys = []
@@ -164,17 +190,44 @@ class VersionMatrixExtractor:
             key, image = entry.groups()
             if key in SKIPPED_IMAGES:
                 continue
+            if key in BUILT_IMAGES:
+                name, tag_pattern = BUILT_IMAGES[key]
+                version = self._version_from_image(image)
+                upstream_version = IMAGE_REVISION.sub("", version)
+                upstream = UPSTREAM_TAGGED_IMAGES.get(key)
+                if upstream:
+                    head_sha, _ = self._get_head_version(upstream)
+                    latest_version = head_sha[:len(upstream_version)] if head_sha else None
+                else:
+                    latest_version = self._get_latest_registry_tag(image, tag_pattern)
+                on_ghcr = image.split("/", 1)[0] == "ghcr.io"
+                dockerfile = self.repo_root / "docker" / f"{name}.Dockerfile"
+                components[name] = ComponentVersion(
+                    version=version,
+                    image=image,
+                    latest_version=latest_version,
+                    version_source_url=(f"{REPO_URL}/blob/main/docker/{name}.Dockerfile"
+                                        if dockerfile.exists() else None),
+                    latest_version_source_url=(f"https://github.com/{upstream}/commit/{latest_version}"
+                                               if upstream and latest_version else
+                                               f"{REPO_URL}/pkgs/container/{name}"
+                                               if on_ghcr and latest_version else None),
+                    status=self._determine_built_status(upstream_version, latest_version),
+                    core=key in CORE_IMAGES,
+                )
+                continue
             if key not in COMPONENT_REPOS:
                 unknown_keys.append(key)
                 continue
 
             name, repo = COMPONENT_REPOS[key]
+            tag_prefix = RELEASE_TAG_PREFIXES.get(key, "v")
             version = self._version_from_image(image)
-            latest_version = self._get_latest_version(repo)
+            latest_version = self._get_latest_version(repo, tag_prefix)
             status = self._determine_status(version, latest_version)
 
             pin_reason = None
-            # A pin only ever downgrades a "behind stable" result: once the
+            # A pin only ever downgrades a "behind" result: once the
             # component catches up, its real status is reported again, which is
             # the signal to delete the entry.
             if status == STATUS_BEHIND and key in PINNED_VERSIONS:
@@ -185,58 +238,132 @@ class VersionMatrixExtractor:
                 version=version,
                 image=image,
                 latest_version=latest_version,
-                version_source_url=self._release_url(repo, version),
-                latest_version_source_url=self._release_url(repo, latest_version),
+                version_source_url=self._release_url(repo, version, tag_prefix),
+                latest_version_source_url=self._release_url(repo, latest_version, tag_prefix),
                 status=status,
                 pin_reason=pin_reason,
+                core=key in CORE_IMAGES,
             )
 
         return components, unknown_keys
 
     @staticmethod
     def _version_from_image(image: str) -> str:
-        """Extract the version from a Docker image reference."""
-        if ":" not in image:
+        """Extract the version from a Docker image reference. A digest
+        (`@sha256:...`) is not a tag, so a digest-only reference reads as `latest`."""
+        name = image.split("@", 1)[0].rsplit("/", 1)[-1]
+        if ":" not in name:
             return "latest"
-        tag = image.rsplit(":", 1)[-1]
+        tag = name.rsplit(":", 1)[-1]
         if tag in ("latest", "main", "master"):
             return tag
         return tag.lstrip("v")
 
-    @staticmethod
-    def _release_url(repo: str, version: Optional[str]) -> Optional[str]:
+    @classmethod
+    def _release_url(cls, repo: str, version: Optional[str],
+                     tag_prefix: str = "v") -> Optional[str]:
         """Build a browsable release URL for a component version."""
         if not version:
             return None
         if version in ("latest", "main", "master"):
             return f"https://github.com/{repo}/releases/latest"
-        return f"https://github.com/{repo}/releases/tag/v{version.lstrip('v')}"
+        tag = cls._without_variant_suffix(version)
+        return f"https://github.com/{repo}/releases/tag/{tag_prefix}{tag.lstrip('v')}"
 
     @staticmethod
     def _is_prerelease(tag_name: str) -> bool:
         """Whether a tag looks like a prerelease rather than a stable version."""
         return re.search(r"-(alpha|beta|rc|test)", tag_name, re.IGNORECASE) is not None
 
-    def _get_latest_version(self, repo: str) -> Optional[str]:
+    @classmethod
+    def _without_variant_suffix(cls, version: str) -> str:
+        """Drop a build-variant suffix: `1.31.6-alpine` -> `1.31.6`.
+
+        A build variant (nginx's `-alpine`) is not a version difference; a
+        prerelease suffix (`8.3.0-rc.0`) is part of the version and is kept.
+        """
+        return version if cls._is_prerelease(version) else version.partition("-")[0]
+
+    @staticmethod
+    def _is_stable(version: str) -> bool:
+        """A plain X.Y.Z: upstream suffixes (bor `-amoy`, heimdall-v2 `-pre`,
+        grafana `+security-01`) mark builds that are not the stable line."""
+        return re.fullmatch(r"\d+\.\d+\.\d+", version) is not None
+
+    def _get_latest_version(self, repo: str, tag_prefix: str = "v") -> Optional[str]:
         """Fetch the latest stable release version for a repo."""
         release = self._github_get(f"repos/{repo}/releases/latest",
                                    allow_missing=True)
         if release and release.get("tag_name"):
-            tag = release["tag_name"]
-            if not self._is_prerelease(tag):
-                return tag.lstrip("v")
+            version = self._strip_tag_prefix(release["tag_name"], tag_prefix)
+            if self._is_stable(version):
+                return version
 
         # Some repos publish prereleases as "latest", or never cut releases at
-        # all; fall back to the newest stable tag.
-        tags = self._github_get(f"repos/{repo}/tags?per_page=100")
-        if isinstance(tags, list):
-            for tag in tags:
-                name = tag.get("name", "")
-                if name and not self._is_prerelease(name):
-                    return name.lstrip("v")
+        # all; fall back to the highest stable tag.
+        tag = self._get_highest_stable_tag(repo, tag_prefix)
+        if tag:
+            return tag.removeprefix(tag_prefix)
 
         print(f"No stable release or tag found for {repo}.")
         return None
+
+    def _get_highest_stable_tag(self, repo: str, tag_prefix: str) -> Optional[str]:
+        """Highest stable `<prefix><version>` tag by version. The tags API sorts
+        by name, not version, so its first entry is not the newest."""
+        # This endpoint returns every matching ref at once and ignores paging.
+        # It answers 200 with no refs when nothing matches, so a 404 means the
+        # token cannot see the repo (e.g. internal pos-gateway).
+        refs = self._github_get(f"repos/{repo}/git/matching-refs/tags/{tag_prefix}",
+                                allow_missing=True)
+        tags = [ref["ref"].removeprefix("refs/tags/") for ref in refs or []]
+        stable = [tag for tag in tags
+                  if self._is_stable(tag.removeprefix(tag_prefix).removeprefix("v"))]
+        return max(stable, key=lambda tag: self._version_key(
+            tag.removeprefix(tag_prefix))) if stable else None
+
+    @staticmethod
+    def _strip_tag_prefix(tag: str, tag_prefix: str) -> str:
+        """Drop the release tag prefix: `v1.8.5`/`release-1.31.6` -> `1.8.5`/`1.31.6`."""
+        if tag_prefix and tag.startswith(tag_prefix):
+            return tag[len(tag_prefix):]
+        return tag.lstrip("v")
+
+    @staticmethod
+    def _get_latest_registry_tag(image: str, tag_pattern: str) -> Optional[str]:
+        """Highest tag matching tag_pattern of a public image, read anonymously
+        from its registry (Docker Registry v2 API), without its revision suffix."""
+        host, _, rest = image.split("@", 1)[0].partition("/")
+        repository = rest.rsplit(":", 1)[0]
+        headers = {}
+        if host == "ghcr.io":
+            # GHCR hands out an anonymous pull token; Artifact Registry needs none.
+            token_response = requests.get(f"https://{host}/token",
+                                          params={"scope": f"repository:{repository}:pull"}, timeout=30)
+            token_response.raise_for_status()
+            headers["Authorization"] = f"Bearer {token_response.json()['token']}"
+        response = requests.get(f"https://{host}/v2/{repository}/tags/list", params={"n": 1000},
+                                headers=headers, timeout=30)
+        response.raise_for_status()
+        tags = [t for t in response.json().get("tags") or [] if re.fullmatch(tag_pattern, t)]
+        if not tags:
+            return None
+        if re.fullmatch(r"[0-9a-f]{7,40}", tags[0]):
+            # Artifact Registry lists the upload time of each manifest next to its tags;
+            # without it the newest tag cannot be told, so report nothing.
+            uploaded = {tag: int(manifest["timeUploadedMs"])
+                        for manifest in response.json().get("manifest", {}).values()
+                        for tag in manifest.get("tag", [])}
+            if not uploaded:
+                return None
+            return max(tags, key=lambda t: uploaded.get(t, 0))
+        return IMAGE_REVISION.sub("", max(tags, key=lambda t: VersionMatrixExtractor._version_key(t)))
+
+    def _determine_built_status(self, version: str, latest_version: Optional[str]) -> Optional[str]:
+        """Compare a built image's tag against the latest tag published to GHCR."""
+        if re.fullmatch(r"[0-9a-f]{7,40}", version) and latest_version:
+            return STATUS_MATCHES if version == latest_version else STATUS_BEHIND
+        return self._determine_status(version, latest_version)
 
     def _determine_status(self, version: Optional[str],
                           latest_version: Optional[str]) -> Optional[str]:
@@ -254,10 +381,12 @@ class VersionMatrixExtractor:
         if ours < theirs:
             return STATUS_BEHIND
 
-        # Same numeric version: a suffix on one side but not the other means we
-        # run a patched build of the release rather than the release itself.
-        our_suffix = version.partition("-")[2]
-        their_suffix = latest_version.partition("-")[2]
+        # Same numeric version: a prerelease suffix on one side but not the
+        # other means we run a prerelease of the release rather than the release
+        # itself. A build-variant suffix (nginx `-alpine`) is not a version
+        # difference and is ignored.
+        our_suffix = self._without_variant_suffix(version).partition("-")[2]
+        their_suffix = self._without_variant_suffix(latest_version).partition("-")[2]
         if our_suffix == their_suffix:
             return STATUS_MATCHES
         return STATUS_NEWER
@@ -305,12 +434,14 @@ class VersionMatrixExtractor:
 
             pin = pin or "HEAD"
             pin_date = self._get_ref_date(repo, pin)
-            tracking_mode = PACKAGE_TRACKING_MODE.get(package_locator, "release")
+            # A commit pin means upstream ships faster than it tags: follow its HEAD.
+            tracking_mode = ("head" if pin == "HEAD" or self._is_commit_sha(pin)
+                             else "release")
 
             if tracking_mode == "head":
                 latest_version, latest_version_date = self._get_head_version(repo)
                 status, commit_distance = self._determine_head_tracked_status(
-                    repo, pin, pin_date, latest_version)
+                    repo, pin, latest_version)
             else:
                 latest_version, latest_version_date = self._get_latest_package_version(repo)
                 status, commit_distance = self._determine_package_status(
@@ -335,6 +466,7 @@ class VersionMatrixExtractor:
                 commit_distance=commit_distance,
                 tracking_mode=tracking_mode,
                 pin_reason=pin_reason,
+                core=package_locator in CORE_PACKAGES,
             )
 
         return packages
@@ -370,81 +502,52 @@ class VersionMatrixExtractor:
         return None
 
     def _get_latest_package_version(self, repo: str) -> tuple:
-        """Return (version, date) of the newest release, falling back to tags.
-
-        A repo with neither is not release-tracked at all; add it to
-        PACKAGE_TRACKING_MODE as "head" rather than silently comparing it
-        against its own branch tip, which would always look up to date.
-        """
+        """Return (version, date) of the newest release, falling back to tags."""
         # A 404 here just means the repo has never published a release.
         release = self._github_get(f"repos/{repo}/releases/latest",
                                    allow_missing=True)
         if release and release.get("tag_name"):
             return release["tag_name"], (release.get("published_at") or "")[:10] or None
 
-        tags = self._github_get(f"repos/{repo}/tags?per_page=1")
-        if isinstance(tags, list) and tags:
-            tag_name = tags[0].get("name")
-            if tag_name:
-                return tag_name, self._get_ref_date(repo, tag_name)
+        tag_name = self._get_highest_stable_tag(repo, "")
+        if tag_name:
+            return tag_name, self._get_ref_date(repo, tag_name)
 
-        print(f"No releases or tags found for {repo}; consider tracking it by "
-              f"head in PACKAGE_TRACKING_MODE.")
+        print(f"No releases or tags found for {repo}.")
         return None, None
 
     def _get_head_version(self, repo: str) -> tuple:
-        """Return (short_sha, date) of the default branch HEAD."""
+        """Return (sha, date) of the default branch HEAD."""
         commits = self._github_get(f"repos/{repo}/commits?per_page=1")
         if isinstance(commits, list) and commits:
             sha = commits[0].get("sha", "")
             date = commits[0].get("commit", {}).get("committer", {}).get("date")
-            return sha[:12] if sha else None, date[:10] if date else None
+            return sha or None, date[:10] if date else None
         return None, None
 
     def _determine_head_tracked_status(self, repo: str, pin: str,
-                                       pin_date: Optional[str],
                                        head_version: Optional[str]) -> tuple:
-        """Judge a pin that tracks HEAD rather than releases.
-
-        Being behind HEAD is the normal steady state for these packages, so
-        distance alone is not a signal. What matters is age: a pin only becomes
-        a problem once it is old enough that we are plausibly missing fixes.
-        """
+        """Judge a pin that tracks HEAD rather than releases: any pin short of
+        the branch tip is behind, so the weekly bump follows HEAD."""
         if not head_version:
             return None, None
 
         if pin[:12] == head_version[:12]:
             return STATUS_MATCHES, None
 
-        comparison = self._github_get(f"repos/{repo}/compare/{head_version}...{pin}")
-        distance = None
+        comparison = self._github_get(f"repos/{repo}/compare/{head_version}...{pin}",
+                                      allow_missing=True)
         if comparison:
             behind_by = comparison.get("behind_by", 0)
             if behind_by > 0:
-                distance = f"{behind_by} commits behind HEAD"
-            elif comparison.get("ahead_by", 0) > 0:
+                return STATUS_BEHIND, f"{behind_by} commits behind HEAD"
+            if comparison.get("ahead_by", 0) > 0:
                 # Pinned to an unmerged or since-rewritten commit.
                 return STATUS_NEWER, (
                     f"{comparison['ahead_by']} commits ahead of HEAD")
 
-        age_days = self._days_since(pin_date)
-        if age_days is not None and age_days > HEAD_TRACKING_STALE_AFTER_DAYS:
-            age_note = f"pinned commit is {age_days} days old"
-            return STATUS_BEHIND, (
-                f"{distance}, {age_note}" if distance else age_note)
-
-        # Recent enough to be deliberate: report the drift without alarming.
-        return STATUS_TRACKING_HEAD, distance
-
-    @staticmethod
-    def _days_since(date: Optional[str]) -> Optional[int]:
-        """Whole days between an ISO date (YYYY-MM-DD) and today."""
-        if not date:
-            return None
-        try:
-            return (datetime.now() - datetime.strptime(date, "%Y-%m-%d")).days
-        except ValueError:
-            return None
+        # Compare API unavailable: the pin differs from HEAD, and bumping to HEAD is safe.
+        return STATUS_BEHIND, None
 
     def _package_source_url(self, repo: str, ref: str) -> Optional[str]:
         """Build a browsable URL for a package ref."""
@@ -480,7 +583,8 @@ class VersionMatrixExtractor:
         # For a commit pin, ask GitHub where it sits relative to the latest
         # release. Comparing raw dates would be wrong: a commit can be authored
         # after a release was published while still being an ancestor of it.
-        comparison = self._github_get(f"repos/{repo}/compare/{latest_version}...{pin}")
+        comparison = self._github_get(f"repos/{repo}/compare/{latest_version}...{pin}",
+                                      allow_missing=True)
         if comparison:
             behind_by = comparison.get("behind_by", 0)
             ahead_by = comparison.get("ahead_by", 0)
@@ -504,24 +608,23 @@ class VersionMatrixExtractor:
 
     @staticmethod
     def _github_get(path: str, allow_missing: bool = False):
-        """GET a GitHub API path, returning parsed JSON or None.
+        """GET a GitHub API path and return its parsed JSON.
 
-        Set allow_missing for endpoints where a 404 is a legitimate answer
-        rather than a failure — a repo that has never cut a release returns 404
-        from /releases/latest, and logging that as an error is just noise.
+        Set allow_missing where a missing object is a legitimate answer: a repo
+        that has never cut a release returns 404 from /releases/latest, a repo
+        the token cannot see returns 404 everywhere, and a ref that does not
+        exist returns 422 from /commits/<ref>; that call then
+        returns None. Any other error raises: a rate limit or an outage read as
+        "no data" would write N/A rows, or a "behind" status, and set off a bump PR.
         """
-        try:
-            response = requests.get(
-                f"https://api.github.com/{path}", timeout=10,
-                headers={"Authorization": f'token {os.getenv("GITHUB_TOKEN")}'})
-            if response.status_code == 200:
-                return response.json()
-            if response.status_code == 404 and allow_missing:
-                return None
-            print(f"Error fetching {path}: {response.status_code}")
-        except Exception as e:
-            print(f"Error fetching {path}: {e}")
-        return None
+        response = requests.get(
+            f"https://api.github.com/{path}", timeout=10,
+            headers={"Authorization": f'token {os.getenv("GITHUB_TOKEN")}'})
+        if response.status_code in (404, 422) and allow_missing:
+            return None
+        if response.status_code != 200:
+            raise RuntimeError(f"GitHub API {path}: HTTP {response.status_code}")
+        return response.json()
 
     # --- matrix ------------------------------------------------------------
 
@@ -533,10 +636,14 @@ class VersionMatrixExtractor:
         print("Extracting external Kurtosis packages...")
         packages = self.extract_packages()
 
+        print("Extracting hard forks...")
+        forks = hard_forks.extract(self.repo_root)
+
         matrix = {
             "generated_at": datetime.now().isoformat(),
             "images": {name: asdict(component) for name, component in images.items()},
             "packages": {name: asdict(package) for name, package in packages.items()},
+            "hard_forks": forks,
             "summary": {
                 "total_images": len(images),
                 "total_packages": len(packages),
@@ -550,7 +657,7 @@ class VersionMatrixExtractor:
         if output_path is None:
             output_path = self.repo_root / "scripts" / "version-matrix" / "matrix.json"
 
-        # The nightly job diffs this file, so keep the output stable: sorted
+        # The weekly job diffs this file, so keep the output stable: sorted
         # keys, and no volatile timestamp.
         stable = {key: value for key, value in matrix.items()
                   if key != "generated_at"}
@@ -581,7 +688,7 @@ def main():
     # added to constants.star without deciding how to track it.
     if unknown_keys:
         print("\nUntracked images found in constants.star. Add them to "
-              "COMPONENT_REPOS or SKIPPED_IMAGES in this script:")
+              "COMPONENT_REPOS, BUILT_IMAGES or SKIPPED_IMAGES in this script:")
         for key in unknown_keys:
             print(f"  - {key}")
         exit(1)

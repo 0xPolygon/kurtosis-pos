@@ -1,4 +1,7 @@
-FROM node:26-slim AS builder
+# Tag of the image: its own semver, since it bundles several upstream repos
+# (pos-contracts + pos-portal + spol-contracts) and no single commit SHA fits.
+ARG IMAGE_VERSION="0.0.8"
+FROM node:26.12.1-slim AS builder
 LABEL description="pos-contract-deployer builder"
 
 # pos-contracts (anvil-pos) - 2025-08-01
@@ -19,11 +22,21 @@ ARG POS_CONTRACTS_MAIN_TAG_OR_COMMIT_SHA="935dee17"
 # pos-portal - 2025-10-24
 ARG POS_PORTAL_BRANCH="master"
 ARG POS_PORTAL_TAG_OR_COMMIT_SHA="3402faa"
+# fx-portal - 2023-12-19
+ARG FX_PORTAL_BRANCH="main"
+ARG FX_PORTAL_TAG_OR_COMMIT_SHA="7319592"
 # spol-contracts - 2026-04-16
 ARG SPOL_CONTRACTS_BRANCH="main"
 ARG SPOL_CONTRACTS_TAG_OR_COMMIT_SHA="3c4bdf6c"
+# pol-token - 2025-09-11
+# The production PolygonEcosystemToken (POL) and PolygonMigration. Deployed instead of
+# pos-contracts' 0.5.17 ERC20Permit stand-in so the devnet POL has mainnet's EIP-712 domain
+# and ERC-5267 eip712Domain().
+ARG POL_TOKEN_BRANCH="main"
+ARG POL_TOKEN_TAG_OR_COMMIT_SHA="5dafabc"
 
-ENV FOUNDRY_VERSION="stable"
+# v1.8.5+ is required to simulate scripts with Amsterdam gas pricing (--hardfork amsterdam).
+ENV FOUNDRY_VERSION="v1.8.5"
 # Baked at image-build time. Custom chain IDs are NOT supported — redeploy with a
 # different default here if you genuinely need another L2 chain id.
 ENV EL_CHAIN_ID="4927"
@@ -33,7 +46,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/* \
   && curl --location --proto "=https" https://foundry.paradigm.xyz --output /tmp/foundry-install.sh \
   && bash /tmp/foundry-install.sh \
-  && bash /root/.foundry/bin/foundryup --install ${FOUNDRY_VERSION} \
+  && /root/.foundry/bin/foundryup --install ${FOUNDRY_VERSION} \
   && cp /root/.foundry/bin/* /usr/local/bin \
   && rm /tmp/foundry-install.sh
 
@@ -47,7 +60,6 @@ RUN git clone --branch ${POS_CONTRACTS_ANVIL_POS_BRANCH} https://github.com/0xPo
   && npm install \
   && npm run template:process -- --bor-chain-id ${EL_CHAIN_ID} \
   && npm run generate:interfaces
-COPY static_files/contracts/l1/scripts/deployPolAndMigration.s.sol /opt/pos-contracts-anvil-pos/scripts/deployment-scripts/deployPolAndMigration.s.sol
 COPY static_files/contracts/l1/scripts/deployBurnOnlyPredicates.s.sol /opt/pos-contracts-anvil-pos/scripts/deployment-scripts/deployBurnOnlyPredicates.s.sol
 RUN forge build
 
@@ -82,6 +94,13 @@ COPY static_files/contracts/l1/scripts/deployPosBridgeRoot.s.sol /opt/pos-portal
 COPY static_files/contracts/l2/scripts/deployPosBridgeChild.s.sol /opt/pos-portal/scripts/deployment-scripts/deployPosBridgeChild.s.sol
 RUN forge build
 
+# fx-portal.
+WORKDIR /opt/fx-portal
+RUN git clone --branch ${FX_PORTAL_BRANCH} https://github.com/0xPolygon/fx-portal . \
+  && git checkout ${FX_PORTAL_TAG_OR_COMMIT_SHA} \
+  && git submodule update --init --recursive --depth 1 \
+  && forge build --skip test --skip script
+
 # spol-contracts. The kurtosis-specific validator setup script is uploaded at
 # deploy time as a kurtosis artifact (rendered from a template so VALIDATOR_COUNT
 # matches the actual devnet) — not baked into the image.
@@ -89,12 +108,24 @@ WORKDIR /opt/spol-contracts
 RUN git clone --branch ${SPOL_CONTRACTS_BRANCH} https://github.com/0xPolygon/spol-contracts . \
   && git checkout ${SPOL_CONTRACTS_TAG_OR_COMMIT_SHA} \
   && rm -rf .git
+COPY static_files/contracts/l1/scripts/deployPerChain.s.sol /opt/spol-contracts/script/deployPerChain.s.sol
 RUN forge soldeer install \
   && forge build
 
+# pol-token. The POL deploy script is compiled inside this project so it can import the
+# production token and OpenZeppelin 4.9 from the pinned submodules.
+WORKDIR /opt/pol-token
+RUN git clone --branch ${POL_TOKEN_BRANCH} https://github.com/0xPolygon/pol-token . \
+  && git checkout ${POL_TOKEN_TAG_OR_COMMIT_SHA} \
+  && git submodule update --init --recursive --depth 1 \
+  && { find . -name .git -exec rm -rf {} + 2>/dev/null || true; } \
+  # Grant our deploy script access to contractAddresses.json (same rule as pos-portal).
+  && sed -i 's|fs_permissions = \[|fs_permissions = [{ access = "read-write", path = "./contractAddresses.json" }, |' foundry.toml
+COPY static_files/contracts/l1/scripts/deployPolAndMigration.s.sol /opt/pol-token/script/deployPolAndMigration.s.sol
+RUN forge build
 
 FROM debian:bookworm-slim
-LABEL description="Polygon PoS contracts deployment image (pos-contracts + pos-portal + spol-contracts)"
+LABEL description="Polygon PoS contracts deployment image (pos-contracts + pos-portal + fx-portal + spol-contracts + pol-token)"
 LABEL author="devtools@polygon.technology"
 
 RUN apt-get update \
@@ -148,6 +179,10 @@ COPY --from=builder /opt/pos-portal/lib/forge-std ./lib/forge-std
 COPY --from=builder /opt/pos-portal/scripts/deployment-scripts ./scripts/deployment-scripts
 COPY --from=builder /opt/pos-portal/out ./out
 
+# fx-portal runtime surface: contracts are deployed with `cast send --create`
+# from the pre-built artifacts, so only out/ is needed.
+COPY --from=builder /opt/fx-portal/out /opt/fx-portal/out
+
 # spol-contracts runtime surface. forge re-resolves remappings at script time,
 # so src/, script/, dependencies/ all need to stay. Total: ~21MB. Skip test/,
 # broadcast/, audits/ (~3.5MB combined) by not copying them. Keeping cache/
@@ -164,6 +199,18 @@ COPY --from=builder /opt/spol-contracts/script ./script
 COPY --from=builder /opt/spol-contracts/dependencies ./dependencies
 COPY --from=builder /opt/spol-contracts/out ./out
 COPY --from=builder /opt/spol-contracts/cache ./cache
+
+# pol-token runtime surface. deployPolAndMigration.s.sol runs via `forge script`, which
+# re-resolves imports from src/, script/ and lib/ and recompiles them with the cached solc. Skip
+# test/, audit/, certora/, docs/, deployments/ and broadcast/ (upstream mainnet broadcasts).
+WORKDIR /opt/pol-token
+COPY --from=builder /opt/pol-token/foundry.toml ./foundry.toml
+RUN sed -i '/^\[profile\.default\]/a offline = true' foundry.toml
+COPY --from=builder /opt/pol-token/lib ./lib
+COPY --from=builder /opt/pol-token/src ./src
+COPY --from=builder /opt/pol-token/script ./script
+COPY --from=builder /opt/pol-token/out ./out
+COPY --from=builder /opt/pol-token/cache ./cache
 
 # No default workdir — every wrapper script `cd`s into the right repo itself.
 WORKDIR /

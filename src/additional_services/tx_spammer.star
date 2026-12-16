@@ -14,7 +14,17 @@ def launch(
 ):
     # Get rpc urls and funder private key.
     l1_rpc_url = l1_context.rpc_url
-    l2_rpc_url = l2_context.all_participants[0].el_context.rpc_http_url
+    # Prefer an RPC node: a block-producing validator cannot serve the pending state that
+    # cast and polycli read (gas estimation fails with "insufficient funds" and
+    # "layer stale" on bor v2.7.2 with witness production).
+    rpc_participants = [
+        p
+        for p in l2_context.all_participants
+        if p.kind == constants.PARTICIPANT_KIND.rpc
+    ]
+    l2_rpc_url = (rpc_participants or l2_context.all_participants)[
+        0
+    ].el_context.rpc_http_url
     funder_private_key = l2_network_params.get("admin_private_key")
 
     # Generate a new wallet and fund it with ETH on L1.
