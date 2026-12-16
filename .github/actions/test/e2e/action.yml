@@ -20,6 +20,7 @@ runs:
     - name: Clone 0xPolygon/pos-e2e
       uses: actions/checkout@v6
       with:
+        persist-credentials: false
         repository: 0xPolygon/pos-e2e
         path: pos-e2e
         ref: ${{ inputs.pos_e2e_tag }}

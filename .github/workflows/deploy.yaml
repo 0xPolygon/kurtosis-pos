@@ -51,6 +51,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
@@ -91,6 +93,8 @@ jobs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - id: set-matrix
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "schedule" || "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
@@ -134,6 +138,8 @@ jobs:
       PERF_CONFIGS: heimdall-v2-bor l1-backends-anvil
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
@@ -219,6 +225,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
@@ -247,6 +255,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
@@ -291,6 +301,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
@@ -412,6 +424,7 @@ jobs:
   # included; workflow-summary below only pings Slack for scheduled runs.
   run-summary:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: always() && needs.changes.outputs.code == 'true'
     needs:
       - changes
@@ -436,7 +449,10 @@ jobs:
 
   workflow-summary:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    permissions:
+      actions: read
     needs:
       - changes
       - list-ymls
@@ -493,6 +509,7 @@ jobs:
   # required check would wait for.
   deploy-gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: always()
     permissions: {}
     needs:
