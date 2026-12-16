@@ -99,7 +99,7 @@ runs:
 
     - name: Upload enclave dump
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ steps.archive-name.outputs.ARCHIVE_NAME }}
         path: ./dump
@@ -177,7 +177,7 @@ runs:
 
     - name: Save cache
       if: ${{ inputs.save_cache == 'true' }}
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
         key: ${{ inputs.cache_key }}-${{ inputs.main_branch }}-${{ github.sha }}
