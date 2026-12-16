@@ -121,7 +121,7 @@ jq --arg b "${UBURU_FORK_BLOCK}" --arg a "${state_receiver_address}" \
 mv tmp.json "${EL_GENESIS_FILE}"
 
 # Add the genesis timestamp to the EL genesis.
-timestamp=$(printf "0x%x" "$(date +%s)")
+timestamp=$(printf "0x%x" "${EL_GENESIS_TIMESTAMP}")
 jq --arg t "${timestamp}" '.timestamp = $t' "${EL_GENESIS_FILE}" > tmp.json
 mv tmp.json "${EL_GENESIS_FILE}"
 

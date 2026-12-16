@@ -104,6 +104,7 @@ def run(plan, args):
         l2_el_genesis_artifact = el_genesis.generate(
             plan,
             polygon_pos_args,
+            validator_accounts,
             validator_config_artifact,
             admin_address,
         )
@@ -177,11 +178,12 @@ def run(plan, args):
         contract_addresses_artifact = l1_contract_addresses_artifact
     else:
         # Forge pins its fork block and reads state there; a non-archive validator keeps
-        # only the latest trie in memory, so prefer an RPC node for the L2 deploys.
+        # only the latest trie in memory, so prefer an RPC node for the L2 deploys. A
+        # stateless RPC node keeps no state at all, so it never serves them.
         rpc_participants = [
             p
             for p in l2_context.all_participants
-            if p.kind == constants.PARTICIPANT_KIND.rpc
+            if p.kind == constants.PARTICIPANT_KIND.rpc and not p.el_stateless
         ]
         l2_rpc_url = (rpc_participants or l2_context.all_participants)[
             0
