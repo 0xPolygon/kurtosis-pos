@@ -455,7 +455,7 @@ plan.run_sh(
 
 ### `sh-script-logging` — Source `log.sh` in every bash script; write all log output to stderr
 
-`log.sh` lives at `static_files/scripts/log.sh`. Scripts that ship inside containers get it via `upload_files`; scripts that run on the host source it via `$SCRIPT_DIR`.
+`log.sh` lives at `scripts/snapshot/log.sh` and the host scripts next to it source it via `$SCRIPT_DIR`. The scripts in `static_files/scripts/` that ship inside containers do not source it today.
 
 ```bash
 #!/bin/bash

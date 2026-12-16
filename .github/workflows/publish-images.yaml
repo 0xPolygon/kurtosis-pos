@@ -26,6 +26,9 @@ on:
           - pos-el-genesis-builder
           - pos-validator-config-generator
 
+permissions:
+  contents: read
+
 concurrency:
   group: publish-images
   cancel-in-progress: false
@@ -43,6 +46,8 @@ jobs:
       images: ${{ steps.missing.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install pyyaml
         run: pip install pyyaml

@@ -19,7 +19,7 @@ runs:
       id: dump
       shell: bash
       run: |
-        compose_file="${{ inputs.compose_file }}"
+        compose_file="${COMPOSE_FILE_INPUT}"
         if [[ ! -f "$compose_file" ]]; then
           echo "No compose file at $compose_file, nothing to dump."
           exit 0
@@ -37,10 +37,12 @@ runs:
           docker inspect "$cid" > "./compose-dump/$service/spec.json" || true
         done
         echo "dumped=true" >> "$GITHUB_OUTPUT"
+      env:
+        COMPOSE_FILE_INPUT: ${{ inputs.compose_file }}
 
     - name: Upload compose dump
       if: steps.dump.outputs.dumped == 'true'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: kurtosis-pos-dump-${{ github.run_id }}-${{ inputs.archive_suffix }}
         path: ./compose-dump
