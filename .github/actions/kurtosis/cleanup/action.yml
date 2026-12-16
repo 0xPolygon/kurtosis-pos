@@ -37,20 +37,22 @@ runs:
       id: enclave-check
       shell: bash
       run: |
-        if kurtosis enclave inspect ${{ inputs.enclave_name }}; then
+        if kurtosis enclave inspect ${ENCLAVE_NAME}; then
           echo "ENCLAVE_EXISTS=true" >> "${GITHUB_OUTPUT}"
-          echo "Enclave ${{ inputs.enclave_name }} exists."
+          echo "Enclave ${ENCLAVE_NAME} exists."
         else
           echo "ENCLAVE_EXISTS=false" >> "${GITHUB_OUTPUT}"
-          echo "Enclave ${{ inputs.enclave_name }} does not exist."
+          echo "Enclave ${ENCLAVE_NAME} does not exist."
         fi
+      env:
+        ENCLAVE_NAME: ${{ inputs.enclave_name }}
 
     # Dump the enclave (services configs, logs and file artifacts)
     - name: Dump enclave
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
       shell: bash
       run: |
-        kurtosis enclave dump ${{ inputs.enclave_name }} ./dump
+        kurtosis enclave dump ${ENCLAVE_NAME} ./dump
 
         # Filter out unnecessary services
         rm -rf ./dump/files-artifacts-expander*
@@ -76,20 +78,24 @@ runs:
         rm -rf ./dump/files/matic-contract-l1-addresses
         rm -rf ./dump/files/l2-cl-persistent-peers
         rm -rf ./dump/files/l2-validators-config
+      env:
+        ENCLAVE_NAME: ${{ inputs.enclave_name }}
 
     - name: Generate archive name
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
       id: archive-name
       shell: bash
       run: |
-        archive_name="kurtosis-pos-dump-${{ github.run_id }}"
-        if [[ -z "${{ inputs.args_filename }}" ]]; then
+        archive_name="kurtosis-pos-dump-${GITHUB_RUN_ID}"
+        if [[ -z "${ARGS_FILENAME}" ]]; then
           archive_name+="-without-args"
         else
-          archive_name+="-with-args-${{ inputs.args_filename }}"
+          archive_name+="-with-args-${ARGS_FILENAME}"
         fi
         echo "ARCHIVE_NAME=${archive_name}" >> "${GITHUB_OUTPUT}"
         echo "ARCHIVE_NAME=${archive_name}"
+      env:
+        ARGS_FILENAME: ${{ inputs.args_filename }}
 
     - name: Upload enclave dump
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
@@ -103,13 +109,13 @@ runs:
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
       shell: bash
       run: |
-        stopped_services="$(kurtosis enclave inspect "${{ inputs.enclave_name }}" | grep STOPPED || true)"
+        stopped_services="$(kurtosis enclave inspect "${ENCLAVE_NAME}" | grep STOPPED || true)"
         if [[ -n "${stopped_services}" ]]; then
           echo "❌ It looks like there is at least one stopped service in the enclave... Something must have halted..."
           echo "${stopped_services}"
           echo
 
-          kurtosis enclave inspect "${{ inputs.enclave_name }}" --full-uuids | grep STOPPED | awk '{print $2 "--" $1}' |
+          kurtosis enclave inspect "${ENCLAVE_NAME}" --full-uuids | grep STOPPED | awk '{print $2 "--" $1}' |
             while read -r container; do
               echo "Printing logs for ${container}"
               echo "::warning title=${container}::Service stopped"
@@ -118,12 +124,14 @@ runs:
         else
           echo "✅ All services are running."
         fi
+      env:
+        ENCLAVE_NAME: ${{ inputs.enclave_name }}
 
     - name: Check for errors in service logs
       if: steps.enclave-check.outputs.ENCLAVE_EXISTS == 'true'
       shell: bash
       run: |
-        kurtosis enclave inspect "${{ inputs.enclave_name }}" --full-uuids | grep RUNNING | grep -v "Status:" | awk '{print $2 "--" $1}' |
+        kurtosis enclave inspect "${ENCLAVE_NAME}" --full-uuids | grep RUNNING | grep -v "Status:" | awk '{print $2 "--" $1}' |
           while read -r container; do
             echo "Checking logs for ${container}"
             if docker logs --since 10m "${container}" 2>&1 | grep -Ev "NoPeersSubscribedToTopic|Errors: \[\]" | grep "error\|warn\|exception\|failed\|fatal\|ERRO\|FATA\|panic"; then
@@ -135,6 +143,8 @@ runs:
             echo "------------------------------"
             echo
           done
+      env:
+        ENCLAVE_NAME: ${{ inputs.enclave_name }}
 
     # Cache images for future runs
     - name: Save docker images to cache directory

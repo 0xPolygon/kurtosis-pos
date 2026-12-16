@@ -109,16 +109,19 @@ jobs:
                 || (matrix.l1_backend == 'anvil'
                     && '.github/configs/l1-backends/anvil.yml'
                     || '') }}
+          MATRIX_DEVNET_TYPE: ${{ matrix.devnet_type }}
         run: |
           ./scripts/perf/measure.sh start deploy
-          kurtosis run --enclave=${{ env.ENCLAVE_NAME }} ${{ env.ARGS_FILE && format('--args-file {0}', env.ARGS_FILE) }} .
-          ./scripts/perf/measure.sh end deploy --extra flavour=${{ matrix.devnet_type }}
+          kurtosis run --enclave=${ENCLAVE_NAME} ${ARGS_FILE:+--args-file "${ARGS_FILE}"} .
+          ./scripts/perf/measure.sh end deploy --extra flavour=${MATRIX_DEVNET_TYPE}
 
       - name: Create snapshot
         run: |
           ./scripts/perf/measure.sh start snapshot-build
-          ./scripts/snapshot/snapshot.sh ${{ env.ENCLAVE_NAME }}
-          ./scripts/perf/measure.sh end snapshot-build --extra flavour=${{ matrix.devnet_type }}
+          ./scripts/snapshot/snapshot.sh ${ENCLAVE_NAME}
+          ./scripts/perf/measure.sh end snapshot-build --extra flavour=${MATRIX_DEVNET_TYPE}
+        env:
+          MATRIX_DEVNET_TYPE: ${{ matrix.devnet_type }}
 
       - name: Verify snapshot image exists
         run: docker image inspect pos-devnet
@@ -130,10 +133,12 @@ jobs:
           ./scripts/perf/measure.sh emit snapshot-image-size \
             --extra bytes=$size \
             --extra digest=$digest \
-            --extra flavour=${{ matrix.devnet_type }}
+            --extra flavour=${MATRIX_DEVNET_TYPE}
+        env:
+          MATRIX_DEVNET_TYPE: ${{ matrix.devnet_type }}
 
       - name: Remove the kurtosis enclave
-        run: kurtosis enclave rm --force ${{ env.ENCLAVE_NAME }}
+        run: kurtosis enclave rm --force ${ENCLAVE_NAME}
 
       - name: Extract snapshot data
         run: ./scripts/snapshot/extract.sh pos-devnet
@@ -142,7 +147,9 @@ jobs:
         run: |
           ./scripts/perf/measure.sh start restore
           ./scripts/snapshot/restore.sh
-          ./scripts/perf/measure.sh end restore --extra flavour=${{ matrix.devnet_type }}
+          ./scripts/perf/measure.sh end restore --extra flavour=${MATRIX_DEVNET_TYPE}
+        env:
+          MATRIX_DEVNET_TYPE: ${{ matrix.devnet_type }}
 
       - uses: ./.github/actions/monitor
         with:
@@ -188,9 +195,12 @@ jobs:
         # while a new tag inherits this package's public visibility.
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         run: |
-          image="ghcr.io/0xpolygon/pos-devnet-${{ matrix.devnet_type }}:${{ github.ref_name }}${{ matrix.l1_backend == 'anvil' && '-anvil' || '' }}"
+          image="ghcr.io/0xpolygon/pos-devnet-${MATRIX_DEVNET_TYPE}:${GITHUB_REF_NAME}${IMAGE_SUFFIX}"
           docker tag pos-devnet "$image"
           docker push "$image"
+        env:
+          IMAGE_SUFFIX: ${{ matrix.l1_backend == 'anvil' && '-anvil' || '' }}
+          MATRIX_DEVNET_TYPE: ${{ matrix.devnet_type }}
 
   # Recap of the run (job durations, perf report) for every trigger, PRs
   # included; workflow-summary below only pings Slack for scheduled runs.

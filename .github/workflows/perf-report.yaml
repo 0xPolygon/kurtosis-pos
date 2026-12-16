@@ -73,13 +73,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_RUN_NAME: ${{ github.event.workflow_run.name }}
         run: |
           mkdir -p tmp/perf-out
           python3 scripts/perf/report.py \
             --current tmp/perf-current \
             --baseline tmp/perf-baseline \
             --output tmp/perf-out/report.md \
-            --source "${{ github.event.workflow_run.name }}"
+            --source "${WORKFLOW_RUN_NAME}"
           # Durations first, for every job of the upstream run (all done by now).
           # Best-effort: an API error here must not cost the perf comment.
           { ./scripts/perf/job-durations.sh "$RUN_ID" || echo "::warning::Could not list the job durations" >&2; } |

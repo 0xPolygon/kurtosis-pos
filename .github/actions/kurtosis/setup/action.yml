@@ -89,7 +89,7 @@ runs:
       run: |
         echo "deb [trusted=yes] https://sdk.kurtosis.com/kurtosis-cli-release-artifacts/ /" | sudo tee /etc/apt/sources.list.d/kurtosis.list
         sudo apt update
-        sudo apt install -y kurtosis-cli=${{ inputs.kurtosis_version }}
+        sudo apt install -y kurtosis-cli=${KURTOSIS_VERSION}
         kurtosis analytics disable
         # Since 1.21 the engine starts otel + ClickHouse side containers on Docker, and every kurtosis
         # command re-checks them. CI checks logs with `docker logs` and vector still serves
@@ -97,6 +97,8 @@ runs:
         printf '%s\n' 'config-version: 9' 'should-send-metrics: false' 'kurtosis-clusters:' \
           '  docker:' '    type: docker' '    backend-log-collector: vector' > "$(kurtosis config path)"
         kurtosis version
+      env:
+        KURTOSIS_VERSION: ${{ inputs.kurtosis_version }}
 
     - name: Install yq
       shell: bash
@@ -175,11 +177,14 @@ runs:
       if: ${{ github.event.pull_request.head.repo.fork != true }}
       shell: bash
       run: |
-        registries="${{ inputs.gcp_registry }}"
-        if [ -n "${{ inputs.gcp_extra_registries }}" ]; then
-          registries="$registries,${{ inputs.gcp_extra_registries }}"
+        registries="${GCP_REGISTRY}"
+        if [ -n "${GCP_EXTRA_REGISTRIES}" ]; then
+          registries="$registries,${GCP_EXTRA_REGISTRIES}"
         fi
         gcloud auth configure-docker "$registries"
+      env:
+        GCP_EXTRA_REGISTRIES: ${{ inputs.gcp_extra_registries }}
+        GCP_REGISTRY: ${{ inputs.gcp_registry }}
 
     # `kurtosis run` can't pull from the extra registries (anonymous pull,
     # "Unauthenticated request"), so pull their images with the host docker.
@@ -187,13 +192,15 @@ runs:
       if: ${{ github.event.pull_request.head.repo.fork != true && inputs.gcp_extra_registries != '' }}
       shell: bash
       run: |
-        IFS=',' read -ra registries <<< "${{ inputs.gcp_extra_registries }}"
+        IFS=',' read -ra registries <<< "${GCP_EXTRA_REGISTRIES}"
         for registry in "${registries[@]}"; do
           grep -oE "\"${registry}/[^\"]+\"" src/config/constants.star | tr -d '"' | sort -u | while IFS= read -r image; do
             echo "Pulling image: $image"
             docker pull "$image"
           done
         done
+      env:
+        GCP_EXTRA_REGISTRIES: ${{ inputs.gcp_extra_registries }}
 
     - name: Install python
       uses: actions/setup-python@v6
@@ -205,8 +212,12 @@ runs:
     - name: Add registry prefix to image names
       shell: bash
       run: |
-        registry_prefix=${{ inputs.gcp_registry }}/${{ inputs.gcp_project_id }}/${{ inputs.gcp_repository }}
+        registry_prefix=${GCP_REGISTRY}/${GCP_PROJECT_ID}/${GCP_REPOSITORY}
         python3 .github/actions/kurtosis/setup/add-registry-prefix.py --registry-prefix $registry_prefix
+      env:
+        GCP_PROJECT_ID: ${{ inputs.gcp_project_id }}
+        GCP_REGISTRY: ${{ inputs.gcp_registry }}
+        GCP_REPOSITORY: ${{ inputs.gcp_repository }}
 
     # Skips the images restored from the cache.
     - name: Pull images from GAR
@@ -224,7 +235,7 @@ runs:
 
         # Pull the kurtosis engine and ethereum-package images, and tag them with the name kurtosis looks up.
         # "<ghcr.io image> <name>" lines are pulled straight from ghcr.io, which carries linux/amd64 for them.
-        registry_prefix=${{ inputs.gcp_registry }}/${{ inputs.gcp_project_id }}/${{ inputs.gcp_repository }}
+        registry_prefix=${GCP_REGISTRY}/${GCP_PROJECT_ID}/${GCP_REPOSITORY}
         while read -r source name; do
           [[ -z "$source" || "$source" == \#* ]] && continue
           if [[ -z "$name" ]]; then
@@ -239,6 +250,10 @@ runs:
             docker tag "$source" "$name"
           fi
         done < .github/actions/kurtosis/setup/images.txt
+      env:
+        GCP_PROJECT_ID: ${{ inputs.gcp_project_id }}
+        GCP_REGISTRY: ${{ inputs.gcp_registry }}
+        GCP_REPOSITORY: ${{ inputs.gcp_repository }}
 
     # Debug
     - name: List images

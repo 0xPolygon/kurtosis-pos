@@ -37,11 +37,13 @@ runs:
       shell: bash
       run: |
         pushd $(mktemp -d) || exit 1
-        curl -s -L "https://github.com/0xPolygon/polygon-cli/releases/download/${{ inputs.polygon_cli_version }}/polycli_${{ inputs.polygon_cli_version }}_linux_amd64.tar.gz" > polycli.tar.gz
+        curl -s -L "https://github.com/0xPolygon/polygon-cli/releases/download/${POLYGON_CLI_VERSION}/polycli_${POLYGON_CLI_VERSION}_linux_amd64.tar.gz" > polycli.tar.gz
         tar xf polycli.tar.gz
         sudo mv polycli_* /usr/local/bin/polycli
         polycli version
         popd
+      env:
+        POLYGON_CLI_VERSION: ${{ inputs.polygon_cli_version }}
 
     - name: Run bridge tests
       working-directory: pos-e2e
