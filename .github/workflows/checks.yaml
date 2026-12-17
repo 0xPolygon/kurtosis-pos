@@ -46,6 +46,9 @@ jobs:
       - name: Verify the pre-pulled ethereum-package images
         run: python3 .github/actions/kurtosis/setup/verify-images.py
 
+      - name: Test the image cache save script
+        run: bash .github/actions/kurtosis/setup/test-save-images.sh
+
       - name: Test the setup images script
         run: python3 -m unittest discover scripts/setup-images
 

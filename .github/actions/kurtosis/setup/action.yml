@@ -69,6 +69,23 @@ inputs:
     description: Whether to restore the Docker image cache
     required: false
     default: "true"
+  # sha: the entry is keyed by commit SHA and written by the cleanup action (kurtosis-pos itself).
+  # image-list: the entry is keyed by the hash of the image lists and written by this action (consumer repos).
+  cache_mode:
+    description: How the Docker image cache is keyed, "sha" or "image-list"
+    required: false
+    default: sha
+  # Only read in image-list mode. Set it on one job, on a push to the default branch: a pull request
+  # saves into its own scope, so it cannot reach the shared entry.
+  save_cache:
+    description: Whether this job saves the Docker image cache after pulling the images (image-list mode only)
+    required: false
+    default: "false"
+
+outputs:
+  cache-hit:
+    description: '"true" when the image-list cache was restored on its exact key, empty otherwise'
+    value: ${{ steps.cache-list.outputs.cache-hit }}
 
 runs:
   using: composite
@@ -132,33 +149,118 @@ runs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
 
+    # Before the restore: the image-list key hashes the prefixed image list.
+    - name: Install python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python_version }}
+
+    # Docker Hub images go through the Artifact Registry mirror: the Docker Hub account is
+    # rate-limited. `kurtosis run` can't pull from it (anonymous pull), so pull with the host docker.
+    - name: Add registry prefix to image names
+      shell: bash
+      run: |
+        registry_prefix=${GCP_REGISTRY}/${GCP_PROJECT_ID}/${GCP_REPOSITORY}
+        python3 .github/actions/kurtosis/setup/add-registry-prefix.py --registry-prefix $registry_prefix
+      env:
+        GCP_PROJECT_ID: ${{ inputs.gcp_project_id }}
+        GCP_REGISTRY: ${{ inputs.gcp_registry }}
+        GCP_REPOSITORY: ${{ inputs.gcp_repository }}
+
+    # The images of constants.star on the registries docker is logged in to and the prefix step leaves
+    # alone: the devtools `public` repo and the extra registries. `kurtosis run` would pull them at
+    # deploy time (the extra registries anonymously, which fails), so they join the cache.
+    - name: List the other GAR images
+      shell: bash
+      run: |
+        registries="${GCP_REGISTRY}"
+        if [ -n "${GCP_EXTRA_REGISTRIES}" ]; then
+          registries="$registries,${GCP_EXTRA_REGISTRIES}"
+        fi
+        IFS=',' read -ra registries <<< "$registries"
+        {
+          for registry in "${registries[@]}"; do
+            grep -oE "\"${registry}/[^\"]+\"" src/config/constants.star | tr -d '"' || true
+          done
+        } | sort -u | { grep -vxFf modified-images.txt || true; } > gar-images.txt
+        echo "GAR images outside the mirror:"
+        cat gar-images.txt
+      env:
+        GCP_EXTRA_REGISTRIES: ${{ inputs.gcp_extra_registries }}
+        GCP_REGISTRY: ${{ inputs.gcp_registry }}
+
+    - name: Check the cache mode
+      shell: bash
+      run: |
+        if [[ "${CACHE_MODE}" != "sha" && "${CACHE_MODE}" != "image-list" ]]; then
+          echo "::error::cache_mode must be sha or image-list, got '${CACHE_MODE}'"
+          exit 1
+        fi
+      env:
+        CACHE_MODE: ${{ inputs.cache_mode }}
+
+    - name: Compute the image list cache key
+      id: list-key
+      if: ${{ inputs.cache_mode == 'image-list' }}
+      shell: bash
+      run: |
+        hash="$(cat modified-images.txt gar-images.txt .github/actions/kurtosis/setup/images.txt | sha256sum | awk '{print $1}')"
+        echo "prefix=${CACHE_KEY}-v3-${RUNNER_OS}-${RUNNER_ARCH}-" >> "${GITHUB_OUTPUT}"
+        echo "key=${CACHE_KEY}-v3-${RUNNER_OS}-${RUNNER_ARCH}-${hash}" >> "${GITHUB_OUTPUT}"
+      env:
+        CACHE_KEY: ${{ inputs.cache_key }}
+
     # Restore only: the cleanup action saves the cache explicitly.
     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: cache
-      if: ${{ inputs.restore_cache == 'true' }}
+      if: ${{ inputs.restore_cache == 'true' && inputs.cache_mode == 'sha' }}
       with:
         path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
         key: ${{ inputs.cache_key }}-${{ inputs.main_branch }}-${{ github.sha }}
         restore-keys: |
           ${{ inputs.cache_key }}-${{ inputs.main_branch }}-
 
+    # Falls back to the newest entry of an older image list: the pull reuses its layers.
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: cache-list
+      if: ${{ inputs.restore_cache == 'true' && inputs.cache_mode == 'image-list' }}
+      with:
+        path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
+        key: ${{ steps.list-key.outputs.key }}
+        restore-keys: |
+          ${{ steps.list-key.outputs.prefix }}
+
     - name: Load cached docker images
-      if: ${{ steps.cache.outputs.cache-matched-key != '' }}
+      if: ${{ steps.cache.outputs.cache-matched-key != '' || steps.cache-list.outputs.cache-matched-key != '' }}
       shell: bash
       env:
         CACHE_FOLDER: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
       run: |
         echo "Loading cached images..."
         if [[ -d "$CACHE_FOLDER" ]]; then
+          pids=()
+          tars=()
           for image_tar in "$CACHE_FOLDER"/*.tar; do
             if [[ -f "$image_tar" ]]; then
-              {
-                docker load -i "$image_tar"
-              } &
+              docker load -i "$image_tar" &
+              pids+=("$!")
+              tars+=("$image_tar")
             fi
           done
-          wait
-          echo "Cached images loaded successfully"
+          # A failed load is not fatal, the pull below fetches the missing image. Wait per PID
+          # (a plain wait returns 0) so a broken cache entry is visible.
+          failed=0
+          for i in "${!pids[@]}"; do
+            if ! wait "${pids[$i]}"; then
+              echo "::warning::Failed to load ${tars[$i]##*/}, the image will be pulled"
+              failed=$((failed + 1))
+            fi
+          done
+          if [[ "$failed" -eq 0 ]]; then
+            echo "Cached images loaded successfully"
+          else
+            echo "$failed cached image tarball(s) failed to load"
+          fi
         fi
 
     # Forks get no OIDC token.
@@ -186,38 +288,20 @@ runs:
         GCP_EXTRA_REGISTRIES: ${{ inputs.gcp_extra_registries }}
         GCP_REGISTRY: ${{ inputs.gcp_registry }}
 
-    # `kurtosis run` can't pull from the extra registries (anonymous pull,
-    # "Unauthenticated request"), so pull their images with the host docker.
-    - name: Pull images from extra registries
-      if: ${{ github.event.pull_request.head.repo.fork != true && inputs.gcp_extra_registries != '' }}
+    # Pulled with the host docker because `kurtosis run` can't pull from the extra registries
+    # (anonymous pull, "Unauthenticated request"). Skips the images restored from the cache.
+    - name: Pull the other GAR images
+      if: ${{ github.event.pull_request.head.repo.fork != true }}
       shell: bash
       run: |
-        IFS=',' read -ra registries <<< "${GCP_EXTRA_REGISTRIES}"
-        for registry in "${registries[@]}"; do
-          grep -oE "\"${registry}/[^\"]+\"" src/config/constants.star | tr -d '"' | sort -u | while IFS= read -r image; do
+        while IFS= read -r image; do
+          if docker inspect "$image" > /dev/null 2>&1; then
+            echo "Image already exists, skipping pull: $image"
+          else
             echo "Pulling image: $image"
             docker pull "$image"
-          done
-        done
-      env:
-        GCP_EXTRA_REGISTRIES: ${{ inputs.gcp_extra_registries }}
-
-    - name: Install python
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: ${{ inputs.python_version }}
-
-    # Docker Hub images go through the Artifact Registry mirror: the Docker Hub account is
-    # rate-limited. `kurtosis run` can't pull from it (anonymous pull), so pull with the host docker.
-    - name: Add registry prefix to image names
-      shell: bash
-      run: |
-        registry_prefix=${GCP_REGISTRY}/${GCP_PROJECT_ID}/${GCP_REPOSITORY}
-        python3 .github/actions/kurtosis/setup/add-registry-prefix.py --registry-prefix $registry_prefix
-      env:
-        GCP_PROJECT_ID: ${{ inputs.gcp_project_id }}
-        GCP_REGISTRY: ${{ inputs.gcp_registry }}
-        GCP_REPOSITORY: ${{ inputs.gcp_repository }}
+          fi
+        done < gar-images.txt
 
     # Skips the images restored from the cache.
     - name: Pull images from GAR
@@ -254,6 +338,25 @@ runs:
         GCP_PROJECT_ID: ${{ inputs.gcp_project_id }}
         GCP_REGISTRY: ${{ inputs.gcp_registry }}
         GCP_REPOSITORY: ${{ inputs.gcp_repository }}
+
+    # Saves exactly the images of the two lists, so consumer-built images and the leftovers of a
+    # fallback restore never get in. A save that loses a race on the same key only logs a warning.
+    - name: Save the image list cache
+      id: save-images
+      # A failed tarball skips the cache save below without failing the default-branch job.
+      continue-on-error: true
+      if: ${{ inputs.cache_mode == 'image-list' && inputs.save_cache == 'true' && steps.cache-list.outputs.cache-hit != 'true' }}
+      shell: bash
+      env:
+        CACHE_FOLDER: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
+      run: bash .github/actions/kurtosis/setup/save-images.sh
+
+    - name: Save cache
+      if: ${{ steps.save-images.outcome == 'success' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
+        key: ${{ steps.list-key.outputs.key }}
 
     # Debug
     - name: List images

@@ -1,0 +1,163 @@
+name: image-cache
+
+# Proves the image-list cache of the kurtosis setup action: a first run misses and saves, a second
+# job restores the entry on its exact key, and a third deploys a devnet on the restored entry. With a
+# cache hit, no image may be pulled from GAR, by the setup action or by `kurtosis run`. A failing
+# docker save is covered by checks.yaml.
+on:
+  pull_request:
+    paths:
+      - .github/actions/kurtosis/setup/**
+      - .github/workflows/image-cache.yaml
+
+permissions:
+  contents: read
+  id-token: write
+  packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Unique to the run, so the first job always misses. The setup action adds the image list hash.
+  CACHE_KEY: docker-images-ci-${{ github.run_id }}-${{ github.run_attempt }}
+  # pos-gateway is hosted on this registry, like in the consumer repos that deploy it. It changes
+  # the image list, so every job sets it.
+  EXTRA_REGISTRIES: europe-west3-docker.pkg.dev
+
+jobs:
+  save:
+    # Forks get no OIDC token, so the private registry cannot be pulled.
+    if: github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/kurtosis/setup
+        id: setup
+        with:
+          docker_username: ${{ secrets.DOCKER_USERNAME }}
+          docker_token: ${{ secrets.DOCKER_TOKEN }}
+          cache_key: ${{ env.CACHE_KEY }}
+          cache_mode: image-list
+          save_cache: "true"
+          gcp_extra_registries: ${{ env.EXTRA_REGISTRIES }}
+
+      - name: Check the first run missed the cache
+        env:
+          CACHE_HIT: ${{ steps.setup.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" = "true" ]; then
+            echo "::error::The first run hit the cache, the key is not unique"
+            exit 1
+          fi
+
+  restore:
+    needs: save
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Started before the setup action, so it sees every pull of the job.
+      - name: Record the image pulls
+        run: |
+          echo "PULLS_LOG=$RUNNER_TEMP/pulls.log" >> "$GITHUB_ENV"
+          nohup docker events --filter type=image --filter event=pull --format '{{.Actor.ID}}' > "$RUNNER_TEMP/pulls.log" 2> "$RUNNER_TEMP/pulls.err" &
+
+      - uses: ./.github/actions/kurtosis/setup
+        id: setup
+        with:
+          docker_username: ${{ secrets.DOCKER_USERNAME }}
+          docker_token: ${{ secrets.DOCKER_TOKEN }}
+          cache_key: ${{ env.CACHE_KEY }}
+          cache_mode: image-list
+          gcp_extra_registries: ${{ env.EXTRA_REGISTRIES }}
+
+      - name: Check no image was pulled from GAR
+        run: bash .github/actions/kurtosis/setup/check-no-gar-pull.sh
+
+      - name: Check the entry was restored and its tarballs load
+        env:
+          CACHE_HIT: ${{ steps.setup.outputs.cache-hit }}
+          CACHE_FOLDER: ${{ runner.temp }}/docker-images
+        run: |
+          if [ "$CACHE_HIT" != "true" ]; then
+            echo "::error::The saved entry was not restored on its exact key"
+            exit 1
+          fi
+          # cache-hit only proves the restore. The setup action ignores a failed docker load and
+          # pulls what is missing, so load every restored tarball again and fail on any error.
+          tars=("$CACHE_FOLDER"/*.tar)
+          if [ ! -f "${tars[0]}" ]; then
+            echo "::error::No tarball restored in $CACHE_FOLDER"
+            exit 1
+          fi
+          # One tarball per distinct image ID of the lists.
+          expected=$(
+            while read -r image; do docker image inspect --format '{{.Id}}' "$image"; done \
+              < <(cat modified-images.txt gar-images.txt; awk '!/^#/ && NF {print $NF}' .github/actions/kurtosis/setup/images.txt) \
+              | sort -u | wc -l
+          )
+          if [ "${#tars[@]}" -ne "$expected" ]; then
+            echo "::error::Restored ${#tars[@]} tarballs, expected $expected"
+            exit 1
+          fi
+          for tar in "${tars[@]}"; do
+            docker load -i "$tar"
+          done
+
+  deploy:
+    needs: save
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ENCLAVE_NAME: pos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record the image pulls
+        run: |
+          echo "PULLS_LOG=$RUNNER_TEMP/pulls.log" >> "$GITHUB_ENV"
+          nohup docker events --filter type=image --filter event=pull --format '{{.Actor.ID}}' > "$RUNNER_TEMP/pulls.log" 2> "$RUNNER_TEMP/pulls.err" &
+
+      - uses: ./.github/actions/kurtosis/setup
+        id: setup
+        with:
+          docker_username: ${{ secrets.DOCKER_USERNAME }}
+          docker_token: ${{ secrets.DOCKER_TOKEN }}
+          cache_key: ${{ env.CACHE_KEY }}
+          cache_mode: image-list
+          gcp_extra_registries: ${{ env.EXTRA_REGISTRIES }}
+
+      - name: Check the entry was restored
+        env:
+          CACHE_HIT: ${{ steps.setup.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" != "true" ]; then
+            echo "::error::The saved entry was not restored on its exact key"
+            exit 1
+          fi
+
+      # The config that deploys every GAR image: toolbox and ethstats-server (devtools public repo)
+      # and pos-gateway (extra registry).
+      - name: Deploy devnet
+        run: kurtosis run --enclave="$ENCLAVE_NAME" --args-file=.github/configs/additional-services.yml .
+
+      # kurtosis pulls the ghcr.io images it still lacks, so the log is not empty.
+      - name: Check no image was pulled from GAR
+        env:
+          EXPECT_PULLS: "1"
+        run: bash .github/actions/kurtosis/setup/check-no-gar-pull.sh
+
+      - name: Dump the enclave on failure
+        if: failure()
+        run: kurtosis dump enclave-dump "$ENCLAVE_NAME" || true
