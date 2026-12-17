@@ -106,7 +106,7 @@ runs:
       run: |
         echo "deb [trusted=yes] https://sdk.kurtosis.com/kurtosis-cli-release-artifacts/ /" | sudo tee /etc/apt/sources.list.d/kurtosis.list
         sudo apt update
-        sudo apt install -y kurtosis-cli=${{ inputs.kurtosis_version }}
+        sudo apt install -y kurtosis-cli=${KURTOSIS_VERSION}
         kurtosis analytics disable
         # Since 1.21 the engine starts otel + ClickHouse side containers on Docker, and every kurtosis
         # command re-checks them. CI checks logs with `docker logs` and vector still serves
@@ -114,6 +114,8 @@ runs:
         printf '%s\n' 'config-version: 9' 'should-send-metrics: false' 'kurtosis-clusters:' \
           '  docker:' '    type: docker' '    backend-log-collector: vector' > "$(kurtosis config path)"
         kurtosis version
+      env:
+        KURTOSIS_VERSION: ${{ inputs.kurtosis_version }}
 
     - name: Install yq
       shell: bash
@@ -122,7 +124,7 @@ runs:
         yq --version
 
     - name: Install foundry
-      uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09 # v1.9.1
+      uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
       with:
         version: ${{ inputs.foundry_version }}
         cache: true
@@ -135,13 +137,13 @@ runs:
     # Login to registries
     - name: Login to docker hub registry
       if: ${{ inputs.docker_username && inputs.docker_token }}
-      uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         username: ${{ inputs.docker_username }}
         password: ${{ inputs.docker_token }}
 
     - name: Login to github container registry
-      uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         registry: ghcr.io
         username: ${{ github.actor }}
@@ -149,7 +151,7 @@ runs:
 
     # Before the restore: the image-list key hashes the prefixed image list.
     - name: Install python
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python_version }}
 
@@ -158,8 +160,12 @@ runs:
     - name: Add registry prefix to image names
       shell: bash
       run: |
-        registry_prefix=${{ inputs.gcp_registry }}/${{ inputs.gcp_project_id }}/${{ inputs.gcp_repository }}
+        registry_prefix=${GCP_REGISTRY}/${GCP_PROJECT_ID}/${GCP_REPOSITORY}
         python3 .github/actions/kurtosis/setup/add-registry-prefix.py --registry-prefix $registry_prefix
+      env:
+        GCP_PROJECT_ID: ${{ inputs.gcp_project_id }}
+        GCP_REGISTRY: ${{ inputs.gcp_registry }}
+        GCP_REPOSITORY: ${{ inputs.gcp_repository }}
 
     # The images of constants.star on the registries docker is logged in to and the prefix step leaves
     # alone: the devtools `public` repo and the extra registries. `kurtosis run` would pull them at
@@ -167,9 +173,9 @@ runs:
     - name: List the other GAR images
       shell: bash
       run: |
-        registries="${{ inputs.gcp_registry }}"
-        if [ -n "${{ inputs.gcp_extra_registries }}" ]; then
-          registries="$registries,${{ inputs.gcp_extra_registries }}"
+        registries="${GCP_REGISTRY}"
+        if [ -n "${GCP_EXTRA_REGISTRIES}" ]; then
+          registries="$registries,${GCP_EXTRA_REGISTRIES}"
         fi
         IFS=',' read -ra registries <<< "$registries"
         {
@@ -179,14 +185,19 @@ runs:
         } | sort -u | { grep -vxFf modified-images.txt || true; } > gar-images.txt
         echo "GAR images outside the mirror:"
         cat gar-images.txt
+      env:
+        GCP_EXTRA_REGISTRIES: ${{ inputs.gcp_extra_registries }}
+        GCP_REGISTRY: ${{ inputs.gcp_registry }}
 
     - name: Check the cache mode
       shell: bash
       run: |
-        if [[ "${{ inputs.cache_mode }}" != "sha" && "${{ inputs.cache_mode }}" != "image-list" ]]; then
-          echo "::error::cache_mode must be sha or image-list, got '${{ inputs.cache_mode }}'"
+        if [[ "${CACHE_MODE}" != "sha" && "${CACHE_MODE}" != "image-list" ]]; then
+          echo "::error::cache_mode must be sha or image-list, got '${CACHE_MODE}'"
           exit 1
         fi
+      env:
+        CACHE_MODE: ${{ inputs.cache_mode }}
 
     - name: Compute the image list cache key
       id: list-key
@@ -194,11 +205,13 @@ runs:
       shell: bash
       run: |
         hash="$(cat modified-images.txt gar-images.txt .github/actions/kurtosis/setup/images.txt | sha256sum | awk '{print $1}')"
-        echo "prefix=${{ inputs.cache_key }}-v3-${{ runner.os }}-${{ runner.arch }}-" >> "${GITHUB_OUTPUT}"
-        echo "key=${{ inputs.cache_key }}-v3-${{ runner.os }}-${{ runner.arch }}-${hash}" >> "${GITHUB_OUTPUT}"
+        echo "prefix=${CACHE_KEY}-v3-${RUNNER_OS}-${RUNNER_ARCH}-" >> "${GITHUB_OUTPUT}"
+        echo "key=${CACHE_KEY}-v3-${RUNNER_OS}-${RUNNER_ARCH}-${hash}" >> "${GITHUB_OUTPUT}"
+      env:
+        CACHE_KEY: ${{ inputs.cache_key }}
 
     # Restore only: the cleanup action saves the cache explicitly.
-    - uses: actions/cache/restore@v5
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: cache
       if: ${{ inputs.restore_cache == 'true' && inputs.cache_mode == 'sha' }}
       with:
@@ -208,7 +221,7 @@ runs:
           ${{ inputs.cache_key }}-${{ inputs.main_branch }}-
 
     # Falls back to the newest entry of an older image list: the pull reuses its layers.
-    - uses: actions/cache/restore@v5
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: cache-list
       if: ${{ inputs.restore_cache == 'true' && inputs.cache_mode == 'image-list' }}
       with:
@@ -266,11 +279,14 @@ runs:
       if: ${{ github.event.pull_request.head.repo.fork != true }}
       shell: bash
       run: |
-        registries="${{ inputs.gcp_registry }}"
-        if [ -n "${{ inputs.gcp_extra_registries }}" ]; then
-          registries="$registries,${{ inputs.gcp_extra_registries }}"
+        registries="${GCP_REGISTRY}"
+        if [ -n "${GCP_EXTRA_REGISTRIES}" ]; then
+          registries="$registries,${GCP_EXTRA_REGISTRIES}"
         fi
         gcloud auth configure-docker "$registries"
+      env:
+        GCP_EXTRA_REGISTRIES: ${{ inputs.gcp_extra_registries }}
+        GCP_REGISTRY: ${{ inputs.gcp_registry }}
 
     # Pulled with the host docker because `kurtosis run` can't pull from the extra registries
     # (anonymous pull, "Unauthenticated request"). Skips the images restored from the cache.
@@ -303,7 +319,7 @@ runs:
 
         # Pull the kurtosis engine and ethereum-package images, and tag them with the name kurtosis looks up.
         # "<ghcr.io image> <name>" lines are pulled straight from ghcr.io, which carries linux/amd64 for them.
-        registry_prefix=${{ inputs.gcp_registry }}/${{ inputs.gcp_project_id }}/${{ inputs.gcp_repository }}
+        registry_prefix=${GCP_REGISTRY}/${GCP_PROJECT_ID}/${GCP_REPOSITORY}
         while read -r source name; do
           [[ -z "$source" || "$source" == \#* ]] && continue
           if [[ -z "$name" ]]; then
@@ -318,6 +334,10 @@ runs:
             docker tag "$source" "$name"
           fi
         done < .github/actions/kurtosis/setup/images.txt
+      env:
+        GCP_PROJECT_ID: ${{ inputs.gcp_project_id }}
+        GCP_REGISTRY: ${{ inputs.gcp_registry }}
+        GCP_REPOSITORY: ${{ inputs.gcp_repository }}
 
     # Saves exactly the images of the two lists, so consumer-built images and the leftovers of a
     # fallback restore never get in. A save that loses a race on the same key only logs a warning.
@@ -333,7 +353,7 @@ runs:
 
     - name: Save cache
       if: ${{ steps.save-images.outcome == 'success' }}
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ inputs.cache_folder || format('{0}/docker-images', runner.temp) }}
         key: ${{ steps.list-key.outputs.key }}
