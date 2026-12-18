@@ -1,7 +1,11 @@
 # Tag of the image: its own semver, since it bundles several upstream repos
 # (pos-contracts + pos-portal + spol-contracts) and no single commit SHA fits.
-ARG IMAGE_VERSION="0.0.9"
-FROM node:26.15.1-slim AS builder
+ARG IMAGE_VERSION="0.0.10"
+# Node 26.15.1 crashes (SIGILL, then SIGSEGV on a rerun) in npm install in the arm64
+# publish build, which runs under QEMU on GitHub runners; 26.12.1 builds there. Node
+# only runs in this stage and the final image carries none, so this older builder does
+# not ship the JSON.parse CVE fixed in 26.15.1. Check the arm64 publish before bumping.
+FROM node:26.12.1-slim AS builder
 LABEL description="pos-contract-deployer builder"
 
 # pos-contracts (anvil-pos) - 2025-08-01
