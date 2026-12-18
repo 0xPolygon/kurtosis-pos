@@ -1,7 +1,7 @@
 # Tag of the image: its own semver, since it bundles several upstream repos
 # (pos-contracts + pos-portal + spol-contracts) and no single commit SHA fits.
-ARG IMAGE_VERSION="0.0.8"
-FROM node:26.12.1-slim AS builder
+ARG IMAGE_VERSION="0.0.9"
+FROM node:26.15.1-slim AS builder
 LABEL description="pos-contract-deployer builder"
 
 # pos-contracts (anvil-pos) - 2025-08-01
@@ -59,6 +59,9 @@ RUN git clone --branch ${POS_CONTRACTS_ANVIL_POS_BRANCH} https://github.com/0xPo
   && sed -i '/^\[etherscan\]/,/^$/d' foundry.toml \
   && npm install \
   && npm run template:process -- --bor-chain-id ${EL_CHAIN_ID} \
+  # Skip the build-info files, as in the pos-portal step below.
+  && sed -i 's|find out -type f |find out -type f -not -path "out/build-info/*" |' scripts/helpers/generateInterfaces.sh \
+  && grep -q 'out/build-info' scripts/helpers/generateInterfaces.sh \
   && npm run generate:interfaces
 COPY static_files/contracts/l1/scripts/deployBurnOnlyPredicates.s.sol /opt/pos-contracts-anvil-pos/scripts/deployment-scripts/deployBurnOnlyPredicates.s.sol
 RUN forge build
@@ -77,6 +80,9 @@ RUN git clone --branch ${POS_CONTRACTS_MAIN_BRANCH} https://github.com/0xPolygon
   && sed -i '/^\[etherscan\]/,/^$/d' foundry.toml \
   && npm install \
   && npm run template:process -- --bor-chain-id ${EL_CHAIN_ID} \
+  # Skip the build-info files, as in the pos-portal step below.
+  && sed -i 's|find out -type f |find out -type f -not -path "out/build-info/*" |' scripts/helpers/generateInterfaces.sh \
+  && grep -q 'out/build-info' scripts/helpers/generateInterfaces.sh \
   && npm run generate:interfaces \
   && forge build
 
@@ -87,6 +93,10 @@ RUN git clone --branch ${POS_PORTAL_BRANCH} https://github.com/maticnetwork/pos-
   && git submodule update --init --recursive --depth 1 \
   && find . -name .git -exec rm -rf {} + 2>/dev/null || true \
   && npm install \
+  # The script exits with the status of the last file find lists, and the build-info files
+  # have no ABI, so the build fails whenever one of them comes last.
+  && sed -i 's|find out -type f |find out -type f -not -path "out/build-info/*" |' scripts/helpers/generateInterfaces.sh \
+  && grep -q 'out/build-info' scripts/helpers/generateInterfaces.sh \
   && npm run generate:interfaces \
   # Grant our deploy scripts read-write on contractAddresses.json.
   && sed -i 's|fs_permissions = \[|fs_permissions = [{ access = "read-write", path = "./contractAddresses.json" }, |' foundry.toml
