@@ -1,7 +1,7 @@
 # Tag of the image: its own semver, since it bundles several upstream repos
 # (pos-contracts + pos-portal + spol-contracts) and no single commit SHA fits.
-ARG IMAGE_VERSION="0.0.8"
-FROM node:26.12.1-slim AS builder
+ARG IMAGE_VERSION="0.0.9"
+FROM node:26.15.1-slim AS builder
 LABEL description="pos-contract-deployer builder"
 
 # pos-contracts (anvil-pos) - 2025-08-01
