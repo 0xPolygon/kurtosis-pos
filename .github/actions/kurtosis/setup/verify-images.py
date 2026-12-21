@@ -12,7 +12,13 @@ At the ethereum-package ref pinned in kurtosis.yml, fail when:
   tag (images tagged :latest are skipped);
 - no .star file uses an images.txt image's repository any more, but one uses an image with
   the same name under another repository, whatever the tag (e.g. protolambda/eth2-val-tools
-  replaced by ethpandaops/eth2-val-tools).
+  replaced by ethpandaops/eth2-val-tools). The images Kurtosis itself runs (KURTOSIS) are
+  skipped. A repository dropped upstream with no same-name replacement passes on purpose:
+  a stale pre-pull costs nothing.
+
+Image strings are matched as quoted "<repository>:<tag>": host:port strings are read as
+images too (harmless unless the host has the name of a dropped repository), and
+@sha256 digests and registry:port references are not parsed.
 """
 
 import io
@@ -28,6 +34,7 @@ IMAGES_TXT = Path(".github/actions/kurtosis/setup/images.txt")
 PACKAGE = "github.com/ethpandaops/ethereum-package"
 TARBALL_URL = "https://codeload.github.com/ethpandaops/ethereum-package/tar.gz/{ref}"
 CONSTANTS = "src/package_io/constants.star"
+KURTOSIS = ("kurtosistech/", "timberio/vector", "traefik")
 IMAGE = re.compile(r'"([a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+)"')
 
 
@@ -75,12 +82,12 @@ def main() -> None:
             for default in constants:
                 if default.rpartition(":")[0] == repository and default != image:
                     errors.append(f"{IMAGES_TXT} pulls {image}, but ethereum-package@{ref[:8]} uses {default}")
-        if repository in used_repositories:
+        if repository in used_repositories or repository.startswith(KURTOSIS):
             continue
         name = repository.rsplit("/", 1)[-1]
-        for used in everywhere:
-            if used.rpartition(":")[0].rsplit("/", 1)[-1] == name:
-                errors.append(f"{IMAGES_TXT} pulls {image}, but ethereum-package@{ref[:8]} uses {used}")
+        renamed = sorted(used for used in everywhere if used.rpartition(":")[0].rsplit("/", 1)[-1] == name)
+        if renamed:
+            errors.append(f"{IMAGES_TXT} pulls {image}, but ethereum-package@{ref[:8]} uses {', '.join(renamed)}")
 
     if errors:
         print("\n".join(f"error: {e}" for e in errors))
