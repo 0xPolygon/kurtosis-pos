@@ -26,8 +26,8 @@ Fork epochs are the ethereum-package `minimal` preset defaults, overridden in [`
 
 Checked against:
 
-- [ethereum-package ce0b87030c81](https://github.com/ethpandaops/ethereum-package/blob/ce0b87030c810fbeecd44202dfee357f858d24ff/src/package_io/input_parser.star)
-- [geth v1.17.10](https://github.com/ethereum/go-ethereum/blob/v1.17.10/params/config.go)
+- [ethereum-package 58ea169e1146](https://github.com/ethpandaops/ethereum-package/blob/58ea169e11461dc5bfd4a91bb03dce2873e252a1/src/package_io/input_parser.star)
+- [geth v1.17.11](https://github.com/ethereum/go-ethereum/blob/v1.17.11/params/config.go)
 - [lighthouse v8.3.3](https://github.com/sigp/lighthouse/blob/v8.3.3/common/eth2_network_config/built_in_network_configs/mainnet/config.yaml)
 
 `L1_HARDFORK`, the fork anvil and forge simulate, is `amsterdam`: ✅ matches the latest enabled EL fork.
@@ -45,7 +45,7 @@ Bor (EL) and Heimdall-v2 (CL) are different chains, so their forks are listed ap
 
 | Fork                                                                                                                                                         | Devnet status | Devnet block | Amoy block                                              | Mainnet block                                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ------------ | ------------------------------------------------------- | -------------------------------------------------- |
-| [salvador](https://forum.polygon.technology/t/pip-proposal-recovery-of-funds-held-in-blocked-addresses-following-the-polymarket-and-binance-incidents/22497) | ✅ enabled    | 0            | [54483500](https://amoy.polygonscan.com/block/54483500) | [98803800](https://polygonscan.com/block/98803800) |
+| [salvador](https://forum.polygon.technology/t/pip-proposal-recovery-of-funds-held-in-blocked-addresses-following-the-polymarket-and-binance-incidents/22497) | ✅ enabled    | 0            | [54483500](https://amoy.polygonscan.com/block/54483500) | [99034200](https://polygonscan.com/block/99034200) |
 | hampi                                                                                                                                                        | ✅ enabled    | 0            | —                                                       | —                                                  |
 | [uburu](https://forum.polygon.technology/t/announcement-bor-v2-11-0/22516)                                                                                   | ✅ enabled    | 0            | [51978200](https://amoy.polygonscan.com/block/51978200) | [96787900](https://polygonscan.com/block/96787900) |
 | [austin](https://forum.polygon.technology/t/security-releases-review-bor-v2-10-0-austin-hf-and-heimdall-v0-11-0-kyoto-hf/22138)                              | ✅ enabled    | 0            | [44120000](https://amoy.polygonscan.com/block/44120000) | [91949700](https://polygonscan.com/block/91949700) |
@@ -64,7 +64,7 @@ Bor (EL) and Heimdall-v2 (CL) are different chains, so their forks are listed ap
 | [delhi](https://forum.polygon.technology/t/pip-7-delhi-hardfork/10904)                                                                                       | ✅ enabled    | 0            | [73100](https://amoy.polygonscan.com/block/73100)       | [38189056](https://polygonscan.com/block/38189056) |
 | jaipur                                                                                                                                                       | ✅ enabled    | 0            | [73100](https://amoy.polygonscan.com/block/73100)       | [23850000](https://polygonscan.com/block/23850000) |
 
-Checked against: [bor v2.13.0-beta2](https://github.com/0xPolygon/bor/blob/v2.13.0-beta2/params/config.go)
+Checked against: [bor v2.13.0](https://github.com/0xPolygon/bor/blob/v2.13.0/params/config.go)
 
 ### CL (Heimdall-v2)
 
@@ -78,4 +78,4 @@ Checked against: [bor v2.13.0-beta2](https://github.com/0xPolygon/bor/blob/v2.13
 | [zurich](https://forum.polygon.technology/t/heimdall-v0-9-0-mainnet/21950)                                                     | ✅ enabled    | 1             | 37750000    | 47880000       |
 | [phuket](https://forum.polygon.technology/t/heimdall-v2-v0-7-1-for-polygon-amoy-and-mainnet/21863)                             | ✅ enabled    | 1             | 32276400    | 44070000       |
 
-Checked against: [heimdall-v2 v0.14.2](https://github.com/0xPolygon/heimdall-v2/blob/v0.14.2/helper/config.go)
+Checked against: [heimdall-v2 v0.14.4](https://github.com/0xPolygon/heimdall-v2/blob/v0.14.4/helper/config.go)

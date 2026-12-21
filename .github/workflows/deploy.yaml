@@ -26,22 +26,47 @@ env:
   DEVTOOLS_SLACK_ALERTS_CHANNEL_ID: C04DS0SG599
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: changes
+        uses: ./.github/actions/changes
+        with:
+          github_token: ${{ github.token }}
+
   run-without-args:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
           docker_username: ${{ secrets.DOCKER_USERNAME }}
           docker_token: ${{ secrets.DOCKER_TOKEN }}
 
+      # Setup images this change touches, built once by build-images.yaml.
+      - uses: ./.github/actions/load-images
+
       - name: Deploy devnet
         run: |
           set -o pipefail
           ./scripts/perf/measure.sh start deploy
-          kurtosis run --enclave=${{ env.ENCLAVE_NAME }} --verbosity detailed . 2>&1 | tee run.log
+          kurtosis run --enclave=${ENCLAVE_NAME} --verbosity detailed . 2>&1 | tee run.log
           ./scripts/perf/measure.sh end deploy --extra config=default
 
       - uses: ./.github/actions/monitor
@@ -60,15 +85,19 @@ jobs:
         if: always()
 
   list-ymls:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 1
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: set-matrix
         run: |
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" == "schedule" || "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             # Nightly mode: include all configs except cl-el-genesis, external-l1, and e2e-tests (handled by test-e2e job)
             file_paths=$(ls -R ./.github/configs/{*,*/*,*/*/*}.yml | grep -Ev "cl-el-genesis|external-l1|e2e-tests")
           else
@@ -92,7 +121,8 @@ jobs:
           echo "matrix=${matrix}" >> $GITHUB_OUTPUT
 
   run-with-args:
-    needs: [list-ymls]
+    needs: [changes, list-ymls]
+    if: needs.changes.outputs.code == 'true'
     name: run-with-${{ matrix.file.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -107,14 +137,21 @@ jobs:
       # one, append its name from .github/configs/ (slash → dash, no .yml).
       PERF_CONFIGS: heimdall-v2-bor l1-backends-anvil
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
           docker_username: ${{ secrets.DOCKER_USERNAME }}
           docker_token: ${{ secrets.DOCKER_TOKEN }}
+          # Keep in sync with save_cache in the cleanup step below.
+          restore_cache: ${{ !(github.ref == 'refs/heads/main' && matrix.file.name == 'heimdall-v2-bor') }}
           # Only this devnet deploys pos-gateway, hosted on this registry.
           gcp_extra_registries: ${{ matrix.file.name == 'additional-services' && 'europe-west3-docker.pkg.dev' || '' }}
+
+      # Setup images this change touches, built once by build-images.yaml.
+      - uses: ./.github/actions/load-images
 
       # Forks get neither OIDC (private GAR) nor a GITHUB_TOKEN that can read the
       # internal GHCR packages, so leave out the services that need them.
@@ -124,27 +161,35 @@ jobs:
           yq -i '
             del(.polygon_pos_package.additional_services[] | select(. == "pos_gateway"))
             | del(.polygon_pos_package.participants[].el_bor_use_sequence_store)
-          ' ${{ matrix.file.path }}
+          ' ${MATRIX_FILE_PATH}
+        env:
+          MATRIX_FILE_PATH: ${{ matrix.file.path }}
 
       - name: Resolve perf gate
         id: perf
         run: |
-          if [[ " ${PERF_CONFIGS} " == *" ${{ matrix.file.name }} "* ]]; then
+          if [[ " ${PERF_CONFIGS} " == *" ${MATRIX_FILE_NAME} "* ]]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
+        env:
+          MATRIX_FILE_NAME: ${{ matrix.file.name }}
 
       - name: Deploy devnet
         run: |
           set -o pipefail
-          if [[ "${{ steps.perf.outputs.enabled }}" == "true" ]]; then
+          if [[ "${ENABLED}" == "true" ]]; then
             ./scripts/perf/measure.sh start deploy
           fi
-          kurtosis run --enclave=${{ env.ENCLAVE_NAME }} --verbosity detailed --args-file=${{ matrix.file.path }} . 2>&1 | tee run.log
-          if [[ "${{ steps.perf.outputs.enabled }}" == "true" ]]; then
-            ./scripts/perf/measure.sh end deploy --extra config=${{ matrix.file.name }}
+          kurtosis run --enclave=${ENCLAVE_NAME} --verbosity detailed --args-file=${MATRIX_FILE_PATH} . 2>&1 | tee run.log
+          if [[ "${ENABLED}" == "true" ]]; then
+            ./scripts/perf/measure.sh end deploy --extra config=${MATRIX_FILE_NAME}
           fi
+        env:
+          ENABLED: ${{ steps.perf.outputs.enabled }}
+          MATRIX_FILE_NAME: ${{ matrix.file.name }}
+          MATRIX_FILE_PATH: ${{ matrix.file.path }}
 
       - uses: ./.github/actions/monitor
         if: ${{ !contains(matrix.file.name, 'additional-services') }}
@@ -179,7 +224,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
@@ -189,7 +236,7 @@ jobs:
       - name: Deploy devnet
         run: |
           set -o pipefail
-          kurtosis run --enclave=${{ env.ENCLAVE_NAME }} --verbosity detailed --args-file=./.github/configs/nightly/e2e-tests.yml . 2>&1 | tee run.log
+          kurtosis run --enclave=${ENCLAVE_NAME} --verbosity detailed --args-file=./.github/configs/nightly/e2e-tests.yml . 2>&1 | tee run.log
 
       - uses: ./.github/actions/monitor
 
@@ -207,7 +254,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
@@ -215,11 +264,11 @@ jobs:
           docker_token: ${{ secrets.DOCKER_TOKEN }}
 
       - name: Deploy L1 devnet
-        run: kurtosis run --enclave=${{ env.ENCLAVE_NAME }} --verbosity detailed --args-file ./.github/configs/nightly/external-l1/ethereum.yml --verbosity=DETAILED github.com/ethpandaops/ethereum-package@d68f73fd042570476e248fe5adb1e92d24c01d19 # 2026-10-19, keep in sync with kurtosis.yml
+        run: kurtosis run --enclave=${ENCLAVE_NAME} --verbosity detailed --args-file ./.github/configs/nightly/external-l1/ethereum.yml --verbosity=DETAILED github.com/ethpandaops/ethereum-package@58ea169e11461dc5bfd4a91bb03dce2873e252a1 # 2026-12-11, keep in sync with kurtosis.yml
 
       - name: Wait for L1 to be ready
         run: |
-          cl_rpc_url=$(kurtosis port print ${{ env.ENCLAVE_NAME }} cl-1-lighthouse-geth http)
+          cl_rpc_url=$(kurtosis port print ${ENCLAVE_NAME} cl-1-lighthouse-geth http)
           while true; do
             slot=$(curl $cl_rpc_url/eth/v1/beacon/headers/ | jq --raw-output ".data[0].header.message.slot")
             echo "L1 chain is starting up... Current slot: $slot"
@@ -231,7 +280,7 @@ jobs:
           done
 
       - name: Deploy L2 devnet
-        run: kurtosis run --enclave=${{ env.ENCLAVE_NAME }} --verbosity detailed --args-file=./.github/configs/nightly/external-l1/polygon-pos-with-external-l1.yml .
+        run: kurtosis run --enclave=${ENCLAVE_NAME} --verbosity detailed --args-file=./.github/configs/nightly/external-l1/polygon-pos-with-external-l1.yml .
 
       - uses: ./.github/actions/monitor
         with:
@@ -251,7 +300,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/kurtosis/setup
         with:
@@ -259,10 +310,10 @@ jobs:
           docker_token: ${{ secrets.DOCKER_TOKEN }}
 
       - name: Deploy devnet for the first time
-        run: kurtosis run --enclave=${{ env.ENCLAVE_NAME }} --verbosity detailed .
+        run: kurtosis run --enclave=${ENCLAVE_NAME} --verbosity detailed .
 
       - name: Inspect enclave
-        run: kurtosis enclave inspect ${{ env.ENCLAVE_NAME }}
+        run: kurtosis enclave inspect ${ENCLAVE_NAME}
 
       - uses: ./.github/actions/monitor
 
@@ -276,17 +327,17 @@ jobs:
       - name: Retrieve L2 CL genesis file
         run: |
           mkdir -p tmp/cl-el-genesis
-          kurtosis files inspect ${{ env.ENCLAVE_NAME }} l2-cl-genesis genesis.json | jq > tmp/cl-el-genesis/l2-cl-genesis.json
+          kurtosis files inspect ${ENCLAVE_NAME} l2-cl-genesis genesis.json | jq > tmp/cl-el-genesis/l2-cl-genesis.json
           jq . tmp/cl-el-genesis/l2-cl-genesis.json
 
       - name: Retrieve L2 EL genesis file
         run: |
-          kurtosis files inspect ${{ env.ENCLAVE_NAME }} l2-el-genesis genesis.json | jq > tmp/cl-el-genesis/l2-el-genesis.json
+          kurtosis files inspect ${ENCLAVE_NAME} l2-el-genesis genesis.json | jq > tmp/cl-el-genesis/l2-el-genesis.json
           jq . tmp/cl-el-genesis/l2-el-genesis.json
 
       - name: Retrieve PoS contract addresses
         run: |
-          kurtosis files inspect ${{ env.ENCLAVE_NAME }} pos-contract-addresses contractAddresses.json | jq > tmp/cl-el-genesis/pos-contract-addresses.json
+          kurtosis files inspect ${ENCLAVE_NAME} pos-contract-addresses contractAddresses.json | jq > tmp/cl-el-genesis/pos-contract-addresses.json
           jq . tmp/cl-el-genesis/pos-contract-addresses.json
 
       # The redeploy reuses the L1 from the first deploy, so the L1 StateSender
@@ -299,7 +350,7 @@ jobs:
       - name: Pre-fill StateReceiver lastStateId in saved EL genesis
         run: |
           state_sender=$(jq -r '.root.StateSender' tmp/cl-el-genesis/pos-contract-addresses.json)
-          l1_rpc="http://$(kurtosis port print ${{ env.ENCLAVE_NAME }} el-1-geth-lighthouse rpc)"
+          l1_rpc="http://$(kurtosis port print ${ENCLAVE_NAME} el-1-geth-lighthouse rpc)"
           counter=$(cast call --rpc-url "${l1_rpc}" "${state_sender}" "counter()(uint256)")
           counter_hex=$(printf "0x%064x" "${counter}")
           slot_zero="0x0000000000000000000000000000000000000000000000000000000000000000"
@@ -328,7 +379,7 @@ jobs:
       - name: Reset L1 RootChain header block counter
         run: |
           root_chain_proxy=$(jq -r '.root.RootChainProxy' tmp/cl-el-genesis/pos-contract-addresses.json)
-          l1_rpc="http://$(kurtosis port print ${{ env.ENCLAVE_NAME }} el-1-geth-lighthouse rpc)"
+          l1_rpc="http://$(kurtosis port print ${ENCLAVE_NAME} el-1-geth-lighthouse rpc)"
           admin_private_key=0xd40311b5a5ca5eaeb48dfba5403bde4993ece8eccf4190e98e19fcd4754260ea
           before=$(cast call --json --rpc-url "${l1_rpc}" "${root_chain_proxy}" "_nextHeaderBlock()(uint256)" | jq -r '.[0]')
           echo "RootChainProxy._nextHeaderBlock before reset: ${before}"
@@ -343,20 +394,20 @@ jobs:
 
       - name: Stop L2 participants
         run: |
-          kurtosis service stop ${{ env.ENCLAVE_NAME }} l2-cl-1-heimdall-v2-bor-validator-archive
-          kurtosis service stop ${{ env.ENCLAVE_NAME }} l2-cl-1-rabbitmq
-          kurtosis service stop ${{ env.ENCLAVE_NAME }} l2-el-1-bor-heimdall-v2-validator-archive
+          kurtosis service stop ${ENCLAVE_NAME} l2-cl-1-heimdall-v2-bor-validator-archive
+          kurtosis service stop ${ENCLAVE_NAME} l2-cl-1-rabbitmq
+          kurtosis service stop ${ENCLAVE_NAME} l2-el-1-bor-heimdall-v2-validator-archive
 
       - name: Clean up L2 persistent volumes
         run: |
-          enclave_uuid=$(kurtosis enclave inspect ${{ env.ENCLAVE_NAME }} --full-uuids | awk '/^UUID:/ {print $2}')
+          enclave_uuid=$(kurtosis enclave inspect ${ENCLAVE_NAME} --full-uuids | awk '/^UUID:/ {print $2}')
           docker volume ls -q | grep -E "l2-(cl|el).*-data--$enclave_uuid" | while read -r v; do
             echo "Cleaning volume: $v"
             docker run --rm -v "$v:/data" alpine sh -c 'rm -rf /data/*'
           done
 
       - name: Deploy devnet for the second time
-        run: kurtosis run --enclave=${{ env.ENCLAVE_NAME }} --verbosity detailed --args-file=./.github/configs/nightly/cl-el-genesis/polygon-pos-with-cl-el-genesis.yml .
+        run: kurtosis run --enclave=${ENCLAVE_NAME} --verbosity detailed --args-file=./.github/configs/nightly/cl-el-genesis/polygon-pos-with-cl-el-genesis.yml .
 
       - uses: ./.github/actions/monitor
 
@@ -373,8 +424,11 @@ jobs:
   # included; workflow-summary below only pings Slack for scheduled runs.
   run-summary:
     runs-on: ubuntu-latest
-    if: always()
+    timeout-minutes: 10
+    if: always() && needs.changes.outputs.code == 'true'
     needs:
+      - changes
+      - list-ymls
       - run-without-args
       - run-with-args
       - test-e2e
@@ -384,7 +438,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -395,8 +449,13 @@ jobs:
 
   workflow-summary:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    permissions:
+      actions: read
     needs:
+      - changes
+      - list-ymls
       - run-without-args
       - run-with-args
       - test-e2e
@@ -425,7 +484,7 @@ jobs:
 
           echo "text=<$RUN_URL|Kurtosis POS Nightly>: $tests" >> "$GITHUB_OUTPUT"
 
-      - uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           token: ${{ secrets.SLACK_BOT_TOKEN }}
           method: chat.postMessage
@@ -443,3 +502,26 @@ jobs:
                 }
               ]
             }
+
+  # Check to require in the branch protection for this workflow: its jobs are
+  # skipped on docs-only pull requests, and a skipped matrix job never reports
+  # the per-entry names (run-with-all, snapshot (small, anvil)...) that a
+  # required check would wait for.
+  deploy-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    permissions: {}
+    needs:
+      - changes
+      - list-ymls
+      - run-without-args
+      - run-with-args
+      - test-e2e
+      - run-with-external-l1
+      - run-with-cl-el-genesis
+    steps:
+      - name: Fail if a job failed or was cancelled
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e '[.[].result] | any(. == "failure" or . == "cancelled") | not' <<< "$NEEDS"

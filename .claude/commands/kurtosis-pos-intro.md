@@ -62,8 +62,8 @@ static_files/                    # Templates, genesis configs, CL validator keys
   scripts/container-proc-manager.sh  # Process wrapper for graceful node shutdown
 docker/                          # Dockerfiles for the three setup images
 scripts/snapshot/                # Snapshot / restore devnets
+scripts/devnet-monitor/          # Go health-check binary (blocks, checkpoints, milestones, spans)
 docs/                            # Docusaurus documentation site
-tools/devnet-monitor/            # Go health-check binary (blocks, checkpoints, milestones, spans)
 .github/
   configs/                       # Ready-made YAML args files for CI and manual runs
   actions/monitor/               # Composite action that builds + runs devnet-monitor
@@ -78,7 +78,7 @@ tools/devnet-monitor/            # Go health-check binary (blocks, checkpoints, 
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Add a new config parameter | `input_parser.star` (default + parsing) → `sanity_check.star` (validation) → `docs/docs/configuration/reference.md` |
 | Add a new optional service | `additional_services/<name>.star` → `additional_services/launcher.star` → `constants.star` (`ADDITIONAL_SERVICES`)  |
-| Change a client image tag  | `constants.star` (`IMAGES`) → `publish-images.yaml` (if it's a setup image)                                         |
+| Change a client image tag  | `constants.star` (`IMAGES`) → the image's `docker/*.Dockerfile` ARGs (if it's a setup image)                        |
 | Add a new EL/CL client     | `src/el/<client>/launcher.star` + `context.star` → `el/launcher.star` (`LAUNCHERS` dict + `EL_TYPE` enum)           |
 | Add a new hard fork        | `constants.star` (`EL_HARD_FORK_BLOCKS`) → `input_parser.star` → `sanity_check.star`                                |
 | Update docs                | `docs/docs/configuration/reference.md` (params), `docs/docs/guides/` (workflows)                                    |
@@ -105,11 +105,11 @@ kurtosis-test .
 # 5. Deploy and verify devnet health
 kurtosis run --enclave pos .
 kurtosis enclave inspect pos
-tools/devnet-monitor/devnet-monitor bor --enclave pos         # EL blocks progressing
-tools/devnet-monitor/devnet-monitor heimdall --enclave pos    # CL blocks progressing
-tools/devnet-monitor/devnet-monitor spans --enclave pos       # span production
-tools/devnet-monitor/devnet-monitor milestones --enclave pos  # milestone production
-tools/devnet-monitor/devnet-monitor checkpoints --enclave pos # checkpoint committed
+scripts/devnet-monitor/devnet-monitor bor --enclave pos         # EL blocks progressing
+scripts/devnet-monitor/devnet-monitor heimdall --enclave pos    # CL blocks progressing
+scripts/devnet-monitor/devnet-monitor spans --enclave pos       # span production
+scripts/devnet-monitor/devnet-monitor milestones --enclave pos  # milestone production
+scripts/devnet-monitor/devnet-monitor checkpoints --enclave pos # checkpoint committed
 
 # 6. Tear down
 kurtosis enclave rm --force pos

@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/chain"
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/discover"
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/probeapi"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/chain"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/discover"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/probeapi"
 )
 
 // pollInterval is the cadence every probe uses to recheck the chain. Shared

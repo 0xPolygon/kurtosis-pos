@@ -7,8 +7,8 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/chain"
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/discover"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/chain"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/discover"
 )
 
 // forkCheckMargin keeps the compared block one sprint behind the slowest

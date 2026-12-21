@@ -37,40 +37,45 @@ runs:
       id: build
       shell: bash
       run: |
-        if [[ -x tools/devnet-monitor/devnet-monitor ]]; then
+        if [[ -x scripts/devnet-monitor/devnet-monitor ]]; then
           echo "exists=true" >> "$GITHUB_OUTPUT"
         fi
 
     - name: Set up Go
       if: steps.build.outputs.exists != 'true'
-      uses: actions/setup-go@v7
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version-file: tools/devnet-monitor/go.mod
-        cache-dependency-path: tools/devnet-monitor/go.sum
+        go-version-file: scripts/devnet-monitor/go.mod
+        cache-dependency-path: scripts/devnet-monitor/go.sum
 
     - name: Build devnet-monitor
       if: steps.build.outputs.exists != 'true'
       shell: bash
-      working-directory: tools/devnet-monitor
+      working-directory: scripts/devnet-monitor
       run: go build -o devnet-monitor .
 
     - name: Resolve target flag
       id: target
       shell: bash
       run: |
-        if [[ -n "${{ inputs.compose_file }}" ]]; then
-          echo "flag=--compose-file ${{ inputs.compose_file }}" >> "$GITHUB_OUTPUT"
-        elif [[ -n "${{ inputs.enclave_name }}" ]]; then
-          echo "flag=--enclave ${{ inputs.enclave_name }}" >> "$GITHUB_OUTPUT"
+        if [[ -n "${COMPOSE_FILE_INPUT}" ]]; then
+          echo "flag=--compose-file ${COMPOSE_FILE_INPUT}" >> "$GITHUB_OUTPUT"
+        elif [[ -n "${ENCLAVE_NAME}" ]]; then
+          echo "flag=--enclave ${ENCLAVE_NAME}" >> "$GITHUB_OUTPUT"
         else
           echo "either enclave_name or compose_file must be set"
           exit 1
         fi
+      env:
+        COMPOSE_FILE_INPUT: ${{ inputs.compose_file }}
+        ENCLAVE_NAME: ${{ inputs.enclave_name }}
 
     - name: Inspect enclave
       if: inputs.compose_file == '' && inputs.enclave_name != ''
       shell: bash
-      run: kurtosis enclave inspect ${{ inputs.enclave_name }}
+      run: kurtosis enclave inspect ${ENCLAVE_NAME}
+      env:
+        ENCLAVE_NAME: ${{ inputs.enclave_name }}
 
     - name: Set log level
       shell: bash
@@ -78,23 +83,33 @@ runs:
 
     - name: Monitor bor block progress
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor bor ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor bor ${FLAG}
+      env:
+        FLAG: ${{ steps.target.outputs.flag }}
 
     - name: Monitor heimdall block progress
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor heimdall ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor heimdall ${FLAG}
+      env:
+        FLAG: ${{ steps.target.outputs.flag }}
 
     - name: Monitor span progress
       if: inputs.skip_spans != 'true'
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor spans ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor spans ${FLAG}
+      env:
+        FLAG: ${{ steps.target.outputs.flag }}
 
     - name: Monitor milestone progress
       if: inputs.skip_milestones != 'true'
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor milestones ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor milestones ${FLAG}
+      env:
+        FLAG: ${{ steps.target.outputs.flag }}
 
     - name: Monitor checkpoint progress
       if: inputs.skip_checkpoints != 'true'
       shell: bash
-      run: tools/devnet-monitor/devnet-monitor checkpoints ${{ steps.target.outputs.flag }}
+      run: scripts/devnet-monitor/devnet-monitor checkpoints ${FLAG}
+      env:
+        FLAG: ${{ steps.target.outputs.flag }}

@@ -3,11 +3,9 @@
 Tracks whether the versions this package deploys are still current, and surfaces
 the answer as documentation instead of a thing someone has to remember to check.
 
-Three kinds of dependency are covered:
+Two kinds of dependency are covered:
 
 - **Container images** — the `IMAGES` dict in `src/config/constants.star`.
-- **CI tools** — the input defaults of `.github/actions/kurtosis/setup/action.yml`
-  listed in `CI_TOOL_REPOS` (kurtosis, foundry).
 - **External Kurtosis packages** — the `replace` block of `kurtosis.yml`.
 
 All are compared against their upstream GitHub releases and annotated with a
@@ -19,7 +17,7 @@ The [hard forks](#hard-forks) the devnet activates get their own page,
 
 | Script                   | Role                                                                                                      | Needs a token |
 | ------------------------ | --------------------------------------------------------------------------------------------------------- | ------------- |
-| `extract-versions.py`    | Reads `constants.star`, `kurtosis.yml` and the setup action, queries the GitHub API, writes `matrix.json` | yes           |
+| `extract-versions.py`    | Reads `constants.star` and `kurtosis.yml`, queries the GitHub API, writes `matrix.json`                   | yes           |
 | `hard_forks.py`          | Imported by `extract-versions.py`: reads fork schedules and pinned client sources                         | yes           |
 | `generate-markdown.py`   | Renders `matrix.json` into the docs page                                                                  | no            |
 | `verify-package-pins.py` | Checks the `replace` block is the single source of truth for package versions                             | no            |
@@ -28,7 +26,6 @@ The [hard forks](#hard-forks) the devnet activates get their own page,
 constants.star ──┐
                  ├─► extract-versions.py ──► matrix.json ──► generate-markdown.py ──► version-matrix.md + hard-forks.md
 kurtosis.yml ────┤
-action.yml ──────┤
                  │
 GitHub API ──────┘
 ```
@@ -111,10 +108,15 @@ EL name in `L1_EL_FORKS`, or its geth column reads `—`.
 
 Every key in `IMAGES` must be listed in exactly one of two tables in
 `extract-versions.py`, otherwise the script exits non-zero and names it. That is
-deliberate: a new image should not be able to slip in untracked.
+deliberate: a new image should not be able to slip in untracked. A GitHub API
+error other than an expected missing release or ref fails the script too, so a
+rate limit never turns into `N/A` rows or a bump PR.
 
 - `COMPONENT_REPOS` — the image has an upstream GitHub repo that cuts releases.
-  Maps the `IMAGES` key to `(display name, org/repo)`. If the repo tags its
+  Maps the `IMAGES` key to `(display name, org/repo)`. The latest version is the
+  repo's latest release when its tag is a plain `X.Y.Z`, otherwise the highest
+  plain `X.Y.Z` tag, so suffixed builds (`-amoy`, `-pre`, `+security-01`) never
+  count as the latest. If the repo tags its
   releases with a prefix other than `v` (nginx tags `release-1.31.6`), also add
   the key to `RELEASE_TAG_PREFIXES` so the prefix is stripped for the comparison
   and re-added when linking the release.

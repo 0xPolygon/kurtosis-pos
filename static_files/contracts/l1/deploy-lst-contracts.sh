@@ -3,6 +3,27 @@ set -euxo pipefail
 
 source /opt/data/l2/forge-script-l2.sh
 
+# cast send for the L1 calls that follow a receipt. geth's pool resets asynchronously after a new
+# block, so the next send can pick the nonce of the transaction just mined and be rejected. The
+# rejected transaction was never accepted, so resending is safe. Any other error fails at once.
+send_l1() {
+  local attempt out
+  for attempt in 1 2 3 4 5; do
+    if out=$(cast send "$@" 2>&1); then
+      echo "${out}"
+      return 0
+    fi
+    if [[ "${out}" != *"replacement transaction underpriced"* && "${out}" != *"nonce too low"* ]]; then
+      echo "${out}" >&2
+      return 1
+    fi
+    echo "L1 send rejected on the nonce (attempt ${attempt}/5), retrying: ${out}" >&2
+    sleep "${SEND_L1_RETRY_DELAY:-2}"
+  done
+  echo "${out}" >&2
+  return 1
+}
+
 # Deploy sPOL/LST contracts to L1 and L2 using the kurtosis PoS devnet addresses.
 # Runs inside the pos-contract-deployer image, which bundles the spol-contracts
 # source, soldeer deps, and a warm forge cache at /opt/spol-contracts
@@ -148,7 +169,7 @@ spol_current_child=$(cast call --rpc-url "${L1_RPC_URL}" \
   "${ROOT_CHAIN_MANAGER}" "rootToChildToken(address)(address)" "${SPOL_L1}")
 if [[ "${spol_current_child}" == "0x0000000000000000000000000000000000000000" ]]; then
   echo "Mapping sPOL (${SPOL_L1} <-> ${SPOL_CHILD_L2}) as ERC20 on RootChainManager..."
-  cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy \
+  send_l1 --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy \
     "${ROOT_CHAIN_MANAGER}" "mapToken(address,address,bytes32)" \
     "${SPOL_L1}" "${SPOL_CHILD_L2}" "${ERC20_TYPE}"
 elif [[ "${spol_current_child,,}" == "${SPOL_CHILD_L2,,}" ]]; then
@@ -162,7 +183,7 @@ fi
 # The messenger calls StateSender.syncState directly (no FxRoot), so it must be
 # registered for sPOLChild or every L1 -> L2 message reverts "Invalid sender".
 echo "Registering sPOLMessenger on StateSender for sPOLChild..."
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy \
+send_l1 --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy \
   "${STATE_SENDER_L1}" "register(address,address)" "${SPOL_MESSENGER_PROXY}" "${SPOL_CHILD_L2}"
 
 # Setup initial validators. Mirrors mainnet's canonical
@@ -185,7 +206,7 @@ DEAD="0x000000000000000000000000000000000000dEaD"
 
 # 1. Add every kurtosis-registered validator (ids are 1..N, sequential).
 for ((i = 1; i <= VALIDATOR_COUNT; i++)); do
-  cast send "${CONTROLLER}" "addValidator(uint16)" "$i" \
+  send_l1 "${CONTROLLER}" "addValidator(uint16)" "$i" \
     --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
   echo "Validator added: $i"
 done
@@ -200,7 +221,7 @@ for ((i = 2; i <= VALIDATOR_COUNT; i++)); do
   val_ids="${val_ids},${i}"
   shares="${shares},${base_share}"
 done
-cast send "${CONTROLLER}" "updateValidatorTargetShare(uint16[],uint8[])" \
+send_l1 "${CONTROLLER}" "updateValidatorTargetShare(uint16[],uint8[])" \
   "[${val_ids}]" "[${shares}]" \
   --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
 echo "Deposit shares set across ${VALIDATOR_COUNT} validators (base=${base_share}%, validator-1=$((base_share + remainder))%)"
@@ -208,15 +229,15 @@ echo "Deposit shares set across ${VALIDATOR_COUNT} validators (base=${base_share
 # 3. Bootstrap deposit so the controller has non-zero state when the e2e tests
 # start. Mirrors mainnet's bootstrap (sPOL-contracts/script/SetupInitialValidators.s.sol).
 POL_TOKEN=$(cast call "${CONTROLLER}" "polToken()(address)" --rpc-url "${L1_RPC_URL}")
-cast send "${POL_TOKEN}" "approve(address,uint256)" "${CONTROLLER}" "${INITIAL_DEPOSIT_WEI}" \
+send_l1 "${POL_TOKEN}" "approve(address,uint256)" "${CONTROLLER}" "${INITIAL_DEPOSIT_WEI}" \
   --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
-cast send "${CONTROLLER}" "buySPOL(uint256)" "${INITIAL_DEPOSIT_WEI}" \
+send_l1 "${CONTROLLER}" "buySPOL(uint256)" "${INITIAL_DEPOSIT_WEI}" \
   --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
 spol_minted=$(cast call "${SPOL_TOKEN}" "balanceOf(address)(uint256)" "${ADMIN_ADDRESS}" --rpc-url "${L1_RPC_URL}" | awk '{print $1}')
 echo "sPOL minted to deployer: ${spol_minted}"
 
 # 4. Lock the bootstrap sPOL at 0xdead — it is not meant to be redeemed.
-cast send "${SPOL_TOKEN}" "transfer(address,uint256)" "${DEAD}" "${spol_minted}" \
+send_l1 "${SPOL_TOKEN}" "transfer(address,uint256)" "${DEAD}" "${spol_minted}" \
   --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
 echo "sPOL locked at 0xdead: ${spol_minted}"
 

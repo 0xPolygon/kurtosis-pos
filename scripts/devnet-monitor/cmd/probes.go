@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/probeapi"
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/probes"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/probeapi"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/probes"
 )
 
 func borCmd() *cobra.Command {

@@ -20,9 +20,6 @@ exclude = [
     # Specific files or patterns
     "CHANGELOG.md",
     "LICENSE.md",
-
-    # Claude skill/command files — not user-facing docs
-    ".claude",
 ]
 
 # Rule-specific configurations
@@ -33,3 +30,7 @@ line-length = 1000
 enabled = true
 style = "aligned"
 max-width = 0     # Auto-compact tables exceeding 100 chars
+
+# Command files start with frontmatter, then a level 2 heading
+[per-file-ignores]
+".claude/commands/*.md" = ["MD041"]

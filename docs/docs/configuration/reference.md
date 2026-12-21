@@ -62,7 +62,7 @@ ethereum_package:
 | cl_type         | string | lighthouse                  | Consensus Layer (CL) client type                                |
 | cl_image        | string | sigp/lighthouse:v8.3.3      | Image for the CL client                                         |
 | el_type         | string | geth                        | Execution Layer (EL) client type                                |
-| el_image        | string | ethereum/client-go:v1.17.10 | Image for the EL client                                         |
+| el_image        | string | ethereum/client-go:v1.17.11 | Image for the EL client                                         |
 | use_separate_vc | bool   | true                        | Run the validator client in its own container                   |
 | vc_type         | string | lighthouse                  | Validator client type                                           |
 | vc_image        | string | sigp/lighthouse:v8.3.3      | Image for the validator client                                  |
@@ -138,7 +138,7 @@ Default: a single validator.
 | -------------------------------- | ------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | kind                             | string | validator                             | Role of the node in the network: `validator` or `rpc`. Use `el_bor_archive_mode` for archive retention.                                                                                                                                               |
 | cl_type                          | string | heimdall-v2                           | Consensus Layer (CL) client type                                                                                                                                                                                                                      |
-| cl_image                         | string | ghcr.io/0xpolygon/heimdall-v2:v0.14.2 | Image for the CL client                                                                                                                                                                                                                               |
+| cl_image                         | string | ghcr.io/0xpolygon/heimdall-v2:v0.14.4 | Image for the CL client                                                                                                                                                                                                                               |
 | cl_queue_image                   | string | rabbitmq:4.4.1                        | Image for the CL queue                                                                                                                                                                                                                                |
 | cl_log_level                     | string | info                                  | Log level for the CL client                                                                                                                                                                                                                           |
 | cl_log_format                    | string | text                                  | Log format for the CL client                                                                                                                                                                                                                          |
@@ -148,7 +148,7 @@ Default: a single validator.
 | cl_storage_pruning_interval      | string | 10m0s                                 | Interval between prune routines.                                                                                                                                                                                                                      |
 | cl_indexer_pruning_enabled       | bool   | false                                 | Pruning enabling.                                                                                                                                                                                                                                     |
 | el_type                          | string | bor                                   | Execution Layer (EL) client type: `bor`                                                                                                                                                                                                               |
-| el_image                         | string | ghcr.io/0xpolygon/bor:v2.13.0-beta2   | Image for the EL client (bor: `ghcr.io/0xpolygon/bor:v2.13.0-beta2`)                                                                                                                                                                                  |
+| el_image                         | string | ghcr.io/0xpolygon/bor:v2.13.0         | Image for the EL client (bor: `ghcr.io/0xpolygon/bor:v2.13.0`)                                                                                                                                                                                        |
 | el_log_level                     | string | info                                  | Log level for the EL client                                                                                                                                                                                                                           |
 | el_log_format                    | string | text                                  | Log format for the EL client                                                                                                                                                                                                                          |
 | el_bor_produce_witness           | bool   | false                                 | Allow bor to start producing witnesses                                                                                                                                                                                                                |
@@ -161,11 +161,11 @@ Default: a single validator.
 
 ### `setup_images`
 
-| Field                      | Type   | Default                                                 | Description                                 |
-| -------------------------- | ------ | ------------------------------------------------------- | ------------------------------------------- |
-| contract_deployer          | string | ghcr.io/0xpolygon/pos-contract-deployer:0.0.8           | Image used to deploy MATIC contracts to L1  |
-| el_genesis_builder         | string | ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2        | Image used to create the L2 EL genesis file |
-| validator_config_generator | string | ghcr.io/0xpolygon/pos-validator-config-generator:0.14.2 | Image used to generate validator configs    |
+| Field                      | Type   | Default                                                    | Description                                 |
+| -------------------------- | ------ | ---------------------------------------------------------- | ------------------------------------------- |
+| contract_deployer          | string | ghcr.io/0xpolygon/pos-contract-deployer:0.0.10             | Image used to deploy MATIC contracts to L1  |
+| el_genesis_builder         | string | ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r2        | Image used to create the L2 EL genesis file |
+| validator_config_generator | string | ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1 | Image used to generate validator configs    |
 
 ### `network_params`
 
@@ -266,7 +266,7 @@ cast block-number --rpc-url "$(kurtosis port print pos nginx rpc)"
 
 | Field | Type   | Default              | Description                |
 | ----- | ------ | -------------------- | -------------------------- |
-| image | string | nginx:1.31.10-alpine | Image used to deploy nginx |
+| image | string | nginx:1.31.11-alpine | Image used to deploy nginx |
 
 ### `pos_gateway_params`
 

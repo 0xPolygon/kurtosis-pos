@@ -95,16 +95,20 @@ REPO_URL = "https://github.com/0xPolygon/kurtosis-pos"
 # Images published to a container registry rather than released on GitHub: the
 # pos-* ones are built from docker/<name>.Dockerfile in this repo and published
 # to GHCR by publish-images.yaml, toolbox lives on Artifact Registry. "Latest"
-# is the highest tag in the registry among the tags matching the pattern.
+# is the highest tag in the registry among the tags matching the pattern. An image
+# revision suffix (`-r<n>`, see IMAGE_REVISION) is ignored when comparing versions.
 BUILT_IMAGES = {
     "pos_contract_deployer_image": ("pos-contract-deployer", r"\d+\.\d+\.\d+"),
     # Tagged with the genesis-contracts commit sha.
-    "pos_el_genesis_builder_image": ("pos-el-genesis-builder", r"[0-9a-f]{7,40}"),
-    "pos_validator_config_generator_image": ("pos-validator-config-generator", r"\d+\.\d+\.\d+"),
+    "pos_el_genesis_builder_image": ("pos-el-genesis-builder", r"[0-9a-f]{7,40}(-r\d+)?"),
+    "pos_validator_config_generator_image": ("pos-validator-config-generator", r"\d+\.\d+\.\d+(-r\d+)?"),
     "toolbox_image": ("toolbox", r"\d+\.\d+\.\d+"),
     # Commit sha tags cannot be ordered: the latest is the last one uploaded.
     "ethstats_server_image": ("ethstats-server", r"[0-9a-f]{7,40}"),
 }
+
+# Suffix of a rebuild of the same upstream version (`ARG IMAGE_REVISION` in the Dockerfiles).
+IMAGE_REVISION = re.compile(r"-r\d+$")
 
 # Built images tagged with the commit sha of an upstream repo. Shas cannot be
 # ordered from a registry, so "latest" is the HEAD of that repo's default branch:
@@ -129,7 +133,7 @@ CORE_IMAGES = {
 }
 
 # Components deliberately held back from the latest stable release, keyed by
-# component name. These render as "pinned" instead of "behind" so that
+# their `IMAGES` key (e.g. "l2_el_bor_image"). These render as "pinned" instead of "behind" so that
 # genuine regressions stay visible in the matrix.
 #
 # Keep every reason in the same short form: "Only supports <component> <line> so far."
@@ -189,12 +193,13 @@ class VersionMatrixExtractor:
             if key in BUILT_IMAGES:
                 name, tag_pattern = BUILT_IMAGES[key]
                 version = self._version_from_image(image)
+                upstream_version = IMAGE_REVISION.sub("", version)
                 upstream = UPSTREAM_TAGGED_IMAGES.get(key)
                 if upstream:
                     head_sha, _ = self._get_head_version(upstream)
-                    latest_version = head_sha[:len(version)] if head_sha else None
+                    latest_version = head_sha[:len(upstream_version)] if head_sha else None
                 else:
-                    latest_version = self._get_latest_registry_tag(image, tag_pattern, version)
+                    latest_version = self._get_latest_registry_tag(image, tag_pattern)
                 on_ghcr = image.split("/", 1)[0] == "ghcr.io"
                 dockerfile = self.repo_root / "docker" / f"{name}.Dockerfile"
                 components[name] = ComponentVersion(
@@ -207,7 +212,7 @@ class VersionMatrixExtractor:
                                                if upstream and latest_version else
                                                f"{REPO_URL}/pkgs/container/{name}"
                                                if on_ghcr and latest_version else None),
-                    status=self._determine_built_status(version, latest_version),
+                    status=self._determine_built_status(upstream_version, latest_version),
                     core=key in CORE_IMAGES,
                 )
                 continue
@@ -244,10 +249,12 @@ class VersionMatrixExtractor:
 
     @staticmethod
     def _version_from_image(image: str) -> str:
-        """Extract the version from a Docker image reference."""
-        if ":" not in image:
+        """Extract the version from a Docker image reference. A digest
+        (`@sha256:...`) is not a tag, so a digest-only reference reads as `latest`."""
+        name = image.split("@", 1)[0].rsplit("/", 1)[-1]
+        if ":" not in name:
             return "latest"
-        tag = image.rsplit(":", 1)[-1]
+        tag = name.rsplit(":", 1)[-1]
         if tag in ("latest", "main", "master"):
             return tag
         return tag.lstrip("v")
@@ -277,26 +284,43 @@ class VersionMatrixExtractor:
         """
         return version if cls._is_prerelease(version) else version.partition("-")[0]
 
+    @staticmethod
+    def _is_stable(version: str) -> bool:
+        """A plain X.Y.Z: upstream suffixes (bor `-amoy`, heimdall-v2 `-pre`,
+        grafana `+security-01`) mark builds that are not the stable line."""
+        return re.fullmatch(r"\d+\.\d+\.\d+", version) is not None
+
     def _get_latest_version(self, repo: str, tag_prefix: str = "v") -> Optional[str]:
         """Fetch the latest stable release version for a repo."""
         release = self._github_get(f"repos/{repo}/releases/latest",
                                    allow_missing=True)
         if release and release.get("tag_name"):
-            tag = release["tag_name"]
-            if not self._is_prerelease(tag):
-                return self._strip_tag_prefix(tag, tag_prefix)
+            version = self._strip_tag_prefix(release["tag_name"], tag_prefix)
+            if self._is_stable(version):
+                return version
 
         # Some repos publish prereleases as "latest", or never cut releases at
-        # all; fall back to the newest stable tag.
-        tags = self._github_get(f"repos/{repo}/tags?per_page=100")
-        if isinstance(tags, list):
-            for tag in tags:
-                name = tag.get("name", "")
-                if name and not self._is_prerelease(name):
-                    return self._strip_tag_prefix(name, tag_prefix)
+        # all; fall back to the highest stable tag.
+        tag = self._get_highest_stable_tag(repo, tag_prefix)
+        if tag:
+            return tag.removeprefix(tag_prefix)
 
         print(f"No stable release or tag found for {repo}.")
         return None
+
+    def _get_highest_stable_tag(self, repo: str, tag_prefix: str) -> Optional[str]:
+        """Highest stable `<prefix><version>` tag by version. The tags API sorts
+        by name, not version, so its first entry is not the newest."""
+        # This endpoint returns every matching ref at once and ignores paging.
+        # It answers 200 with no refs when nothing matches, so a 404 means the
+        # token cannot see the repo (e.g. internal pos-gateway).
+        refs = self._github_get(f"repos/{repo}/git/matching-refs/tags/{tag_prefix}",
+                                allow_missing=True)
+        tags = [ref["ref"].removeprefix("refs/tags/") for ref in refs or []]
+        stable = [tag for tag in tags
+                  if self._is_stable(tag.removeprefix(tag_prefix).removeprefix("v"))]
+        return max(stable, key=lambda tag: self._version_key(
+            tag.removeprefix(tag_prefix))) if stable else None
 
     @staticmethod
     def _strip_tag_prefix(tag: str, tag_prefix: str) -> str:
@@ -306,12 +330,10 @@ class VersionMatrixExtractor:
         return tag.lstrip("v")
 
     @staticmethod
-    def _get_latest_registry_tag(image: str, tag_pattern: str, current: Optional[str] = None) -> Optional[str]:
+    def _get_latest_registry_tag(image: str, tag_pattern: str) -> Optional[str]:
         """Highest tag matching tag_pattern of a public image, read anonymously
-        from its registry (Docker Registry v2 API). Revision tags (`<sha>-r<n>`)
-        are only compared with tags of the sha of `current`: the revision starts
-        again at r1 for each sha."""
-        host, _, rest = image.partition("/")
+        from its registry (Docker Registry v2 API), without its revision suffix."""
+        host, _, rest = image.split("@", 1)[0].partition("/")
         repository = rest.rsplit(":", 1)[0]
         headers = {}
         if host == "ghcr.io":
@@ -326,12 +348,6 @@ class VersionMatrixExtractor:
         tags = [t for t in response.json().get("tags") or [] if re.fullmatch(tag_pattern, t)]
         if not tags:
             return None
-        if "-r" in tags[0]:
-            if not current or "-r" not in current:
-                return None
-            sha = current.rpartition("-r")[0]
-            same_sha = [t for t in tags if t.rpartition("-r")[0] == sha]
-            return max(same_sha, key=lambda t: int(t.rpartition("-r")[2])) if same_sha else None
         if re.fullmatch(r"[0-9a-f]{7,40}", tags[0]):
             # Artifact Registry lists the upload time of each manifest next to its tags;
             # without it the newest tag cannot be told, so report nothing.
@@ -341,17 +357,12 @@ class VersionMatrixExtractor:
             if not uploaded:
                 return None
             return max(tags, key=lambda t: uploaded.get(t, 0))
-        return max(tags, key=lambda t: VersionMatrixExtractor._version_key(t))
+        return IMAGE_REVISION.sub("", max(tags, key=lambda t: VersionMatrixExtractor._version_key(t)))
 
     def _determine_built_status(self, version: str, latest_version: Optional[str]) -> Optional[str]:
         """Compare a built image's tag against the latest tag published to GHCR."""
         if re.fullmatch(r"[0-9a-f]{7,40}", version) and latest_version:
             return STATUS_MATCHES if version == latest_version else STATUS_BEHIND
-        if "-r" in version and latest_version:
-            if version == latest_version:
-                return STATUS_MATCHES
-            ours, theirs = (int(v.rpartition("-r")[2]) for v in (version, latest_version))
-            return STATUS_NEWER if ours > theirs else STATUS_BEHIND
         return self._determine_status(version, latest_version)
 
     def _determine_status(self, version: Optional[str],
@@ -498,11 +509,9 @@ class VersionMatrixExtractor:
         if release and release.get("tag_name"):
             return release["tag_name"], (release.get("published_at") or "")[:10] or None
 
-        tags = self._github_get(f"repos/{repo}/tags?per_page=1")
-        if isinstance(tags, list) and tags:
-            tag_name = tags[0].get("name")
-            if tag_name:
-                return tag_name, self._get_ref_date(repo, tag_name)
+        tag_name = self._get_highest_stable_tag(repo, "")
+        if tag_name:
+            return tag_name, self._get_ref_date(repo, tag_name)
 
         print(f"No releases or tags found for {repo}.")
         return None, None
@@ -526,7 +535,8 @@ class VersionMatrixExtractor:
         if pin[:12] == head_version[:12]:
             return STATUS_MATCHES, None
 
-        comparison = self._github_get(f"repos/{repo}/compare/{head_version}...{pin}")
+        comparison = self._github_get(f"repos/{repo}/compare/{head_version}...{pin}",
+                                      allow_missing=True)
         if comparison:
             behind_by = comparison.get("behind_by", 0)
             if behind_by > 0:
@@ -573,7 +583,8 @@ class VersionMatrixExtractor:
         # For a commit pin, ask GitHub where it sits relative to the latest
         # release. Comparing raw dates would be wrong: a commit can be authored
         # after a release was published while still being an ancestor of it.
-        comparison = self._github_get(f"repos/{repo}/compare/{latest_version}...{pin}")
+        comparison = self._github_get(f"repos/{repo}/compare/{latest_version}...{pin}",
+                                      allow_missing=True)
         if comparison:
             behind_by = comparison.get("behind_by", 0)
             ahead_by = comparison.get("ahead_by", 0)
@@ -597,24 +608,23 @@ class VersionMatrixExtractor:
 
     @staticmethod
     def _github_get(path: str, allow_missing: bool = False):
-        """GET a GitHub API path, returning parsed JSON or None.
+        """GET a GitHub API path and return its parsed JSON.
 
-        Set allow_missing for endpoints where a 404 is a legitimate answer
-        rather than a failure — a repo that has never cut a release returns 404
-        from /releases/latest, and logging that as an error is just noise.
+        Set allow_missing where a missing object is a legitimate answer: a repo
+        that has never cut a release returns 404 from /releases/latest, a repo
+        the token cannot see returns 404 everywhere, and a ref that does not
+        exist returns 422 from /commits/<ref>; that call then
+        returns None. Any other error raises: a rate limit or an outage read as
+        "no data" would write N/A rows, or a "behind" status, and set off a bump PR.
         """
-        try:
-            response = requests.get(
-                f"https://api.github.com/{path}", timeout=10,
-                headers={"Authorization": f'token {os.getenv("GITHUB_TOKEN")}'})
-            if response.status_code == 200:
-                return response.json()
-            if response.status_code == 404 and allow_missing:
-                return None
-            print(f"Error fetching {path}: {response.status_code}")
-        except Exception as e:
-            print(f"Error fetching {path}: {e}")
-        return None
+        response = requests.get(
+            f"https://api.github.com/{path}", timeout=10,
+            headers={"Authorization": f'token {os.getenv("GITHUB_TOKEN")}'})
+        if response.status_code in (404, 422) and allow_missing:
+            return None
+        if response.status_code != 200:
+            raise RuntimeError(f"GitHub API {path}: HTTP {response.status_code}")
+        return response.json()
 
     # --- matrix ------------------------------------------------------------
 

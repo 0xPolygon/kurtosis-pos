@@ -69,12 +69,12 @@ if el_type == constants.EL_TYPE.bor: ...
 
 ```python
 # DON'T — image strings scattered across launchers
-image = "ghcr.io/0xpolygon/bor:v2.13.0-beta2"
+image = "ghcr.io/0xpolygon/bor:v2.13.0"
 
 # DO — constants.star
 IMAGES = {
-    "l2_el_bor_image":         "ghcr.io/0xpolygon/bor:v2.13.0-beta2",
-    "l2_cl_heimdall_v2_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.2",
+    "l2_el_bor_image":         "ghcr.io/0xpolygon/bor:v2.13.0",
+    "l2_cl_heimdall_v2_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.4",
 }
 
 # launcher
@@ -455,7 +455,7 @@ plan.run_sh(
 
 ### `sh-script-logging` — Source `log.sh` in every bash script; write all log output to stderr
 
-`log.sh` lives at `static_files/scripts/log.sh`. Scripts that ship inside containers get it via `upload_files`; scripts that run on the host source it via `$SCRIPT_DIR`.
+`log.sh` lives at `scripts/snapshot/log.sh` and the host scripts next to it source it via `$SCRIPT_DIR`. The scripts in `static_files/scripts/` that ship inside containers do not source it today.
 
 ```bash
 #!/bin/bash

@@ -2,7 +2,7 @@ tmp/
 params.yml
 .idea
 *.DS_Store
-# Built binaries from tools/
-tools/devnet-monitor/devnet-monitor
+# Built binaries from scripts/
+scripts/devnet-monitor/devnet-monitor
 # Python bytecode
 __pycache__/

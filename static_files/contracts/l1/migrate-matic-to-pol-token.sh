@@ -24,8 +24,25 @@ cp /opt/data/addresses/contractAddresses.json ./contractAddresses.json
 
 echo "Deploying POL token and PolygonMigration..."
 export DEPLOYER_PRIVATE_KEY="${PRIVATE_KEY}"
-forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast \
-  script/deployPolAndMigration.s.sol:DeployPolAndMigrationScript
+# Forge sends a batch of transactions without waiting for each one. When geth
+# answers a send slowly, Forge resends it after it already landed and aborts on
+# "nonce too low", with the earlier transactions mined. --slow sends the next
+# transaction only once the previous one is confirmed, and --resume picks up a
+# broadcast that still stopped part-way instead of failing the whole devnet.
+pol_deploy=(forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast --slow
+  script/deployPolAndMigration.s.sol:DeployPolAndMigrationScript)
+if ! "${pol_deploy[@]}"; then
+  deployed=false
+  for attempt in 1 2 3; do
+    echo "POL deployment stopped part-way, resuming (attempt ${attempt}/3)..."
+    sleep 3
+    if "${pol_deploy[@]}" --resume; then
+      deployed=true
+      break
+    fi
+  done
+  [[ "${deployed}" == true ]]
+fi
 
 # Parse deployed addresses from the broadcast JSON. PolygonMigration is reached through its
 # TransparentUpgradeableProxy; require exactly one of each so a future extra proxy or token

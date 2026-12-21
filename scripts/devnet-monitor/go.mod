@@ -1,4 +1,4 @@
-module github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor
+module github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor
 
 go 1.27.3
 

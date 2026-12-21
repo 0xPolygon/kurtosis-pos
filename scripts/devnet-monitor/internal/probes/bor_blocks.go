@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/chain"
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/discover"
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/probeapi"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/chain"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/discover"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/probeapi"
 )
 
 // Bor monitors block progress on every Bor RPC. Sends a stimulus tx from the

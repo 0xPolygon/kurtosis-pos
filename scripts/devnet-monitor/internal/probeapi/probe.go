@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/internal/discover"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/internal/discover"
 )
 
 // Options is the set of tunables passed to every probe. Probes ignore the

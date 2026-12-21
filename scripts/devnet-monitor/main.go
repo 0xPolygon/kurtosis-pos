@@ -10,7 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/0xPolygon/kurtosis-pos/tools/devnet-monitor/cmd"
+	"github.com/0xPolygon/kurtosis-pos/scripts/devnet-monitor/cmd"
 )
 
 func main() {
