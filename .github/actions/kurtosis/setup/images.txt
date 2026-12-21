@@ -9,5 +9,5 @@ timberio/vector:0.45.0-debian
 ghcr.io/traefik/traefik:v2.11.62 traefik:v2.11.62
 alpine:3.24
 badouralix/curl-jq:latest
-protolambda/eth2-val-tools:latest
+ethpandaops/eth2-val-tools:latest
 ghcr.io/ethpandaops/ethereum-genesis-generator:6.2.13 ethpandaops/ethereum-genesis-generator:6.2.13

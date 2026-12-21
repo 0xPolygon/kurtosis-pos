@@ -264,7 +264,7 @@ jobs:
           docker_token: ${{ secrets.DOCKER_TOKEN }}
 
       - name: Deploy L1 devnet
-        run: kurtosis run --enclave=${ENCLAVE_NAME} --verbosity detailed --args-file ./.github/configs/nightly/external-l1/ethereum.yml --verbosity=DETAILED github.com/ethpandaops/ethereum-package@58ea169e11461dc5bfd4a91bb03dce2873e252a1 # 2026-12-11, keep in sync with kurtosis.yml
+        run: kurtosis run --enclave=${ENCLAVE_NAME} --verbosity detailed --args-file ./.github/configs/nightly/external-l1/ethereum.yml --verbosity=DETAILED github.com/ethpandaops/ethereum-package@676b35b7ba2948121387b3793fb0464d76c5b5c1 # 2026-12-16, keep in sync with kurtosis.yml
 
       - name: Wait for L1 to be ready
         run: |
