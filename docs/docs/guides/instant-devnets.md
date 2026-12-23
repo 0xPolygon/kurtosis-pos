@@ -46,6 +46,8 @@ Then, restore the devnet.
 
 The script also accepts the same output directory argument as `extract.sh`, so if you extracted the snapshot to a different directory, make sure to pass that directory to `restore.sh` as well.
 
+`restore.sh` starts bor last, once every heimdall has left blocksync and committed a block newer than the restore, so it serves its state syncs (within 120 seconds). Until then heimdall answers bor's state-sync query with an empty list, and a bor that reads it forks from the nodes that read the records later.
+
 Once the services are healthy, `restore.sh` checks that the L1 head advances within 90 seconds. If it does not, the script prints the head block and its age, then exits with an error and leaves the containers up. This is what restoring an aged geth + lighthouse image looks like: switch to the `-anvil` image of the same tag. To keep the devnet up anyway, for example to inspect L2 state only, set `POS_DEVNET_SKIP_L1_CHECK=1`:
 
 ```bash
