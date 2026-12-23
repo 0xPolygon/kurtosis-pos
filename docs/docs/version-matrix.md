@@ -36,7 +36,7 @@ Everything else: utility images, observability, the status checker and the seque
 | --------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------- |
 | envoy           | [1.40.2](https://github.com/envoyproxy/envoy/releases/tag/v1.40.2)            | [1.40.2](https://github.com/envoyproxy/envoy/releases/tag/v1.40.2)         | ✅ up to date |
 | ethstats-server | 9da2124                                                                       | 9da2124                                                                    | ✅ up to date |
-| grafana         | [13.4.0](https://github.com/grafana/grafana/releases/tag/v13.4.0)             | [13.4.0](https://github.com/grafana/grafana/releases/tag/v13.4.0)          | ✅ up to date |
+| grafana         | [13.4.1](https://github.com/grafana/grafana/releases/tag/v13.4.1)             | [13.4.1](https://github.com/grafana/grafana/releases/tag/v13.4.1)          | ✅ up to date |
 | nginx           | [1.31.11-alpine](https://github.com/nginx/nginx/releases/tag/release-1.31.11) | [1.31.11](https://github.com/nginx/nginx/releases/tag/release-1.31.11)     | ✅ up to date |
 | panoptichain    | [8.3.2](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.2)        | [8.3.2](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.2)     | ✅ up to date |
 | pos-gateway     | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)         | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)      | ✅ up to date |
