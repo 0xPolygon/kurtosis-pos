@@ -112,7 +112,7 @@ BUILT_IMAGES = {
 IMAGE_REVISION = re.compile(r"-r\d+$")
 
 # Package pages of built images published to GHCR from another repo, keyed by
-# their `IMAGES` key: the latest version links there.
+# their `IMAGES` key: the deployed and latest versions link there.
 EXTERNAL_PACKAGE_URLS = {
     "toolbox_image": "https://github.com/0xPolygon/kurtosis-cdk/pkgs/container/kurtosis-cdk-toolbox",
 }
@@ -208,17 +208,18 @@ class VersionMatrixExtractor:
                 else:
                     latest_version = self._get_latest_registry_tag(image, tag_pattern)
                 dockerfile = self.repo_root / "docker" / f"{name}.Dockerfile"
+                latest_url = None
+                if latest_version:
+                    latest_url = (f"https://github.com/{upstream}/commit/{latest_version}" if upstream
+                                  else f"{REPO_URL}/pkgs/container/{name}" if dockerfile.exists()
+                                  else EXTERNAL_PACKAGE_URLS.get(key))
                 components[name] = ComponentVersion(
                     version=version,
                     image=image,
                     latest_version=latest_version,
                     version_source_url=(f"{REPO_URL}/blob/main/docker/{name}.Dockerfile"
-                                        if dockerfile.exists() else None),
-                    latest_version_source_url=(f"https://github.com/{upstream}/commit/{latest_version}"
-                                               if upstream and latest_version else
-                                               f"{REPO_URL}/pkgs/container/{name}"
-                                               if dockerfile.exists() and latest_version else
-                                               EXTERNAL_PACKAGE_URLS.get(key) if latest_version else None),
+                                        if dockerfile.exists() else EXTERNAL_PACKAGE_URLS.get(key)),
+                    latest_version_source_url=latest_url,
                     status=self._determine_built_status(upstream_version, latest_version),
                     core=key in CORE_IMAGES,
                 )

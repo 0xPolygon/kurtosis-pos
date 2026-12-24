@@ -53,12 +53,17 @@ class ExternalPackageLinkTest(unittest.TestCase):
                 components, _ = Extractor(Path(root)).extract_images()
         return components["toolbox"]
 
-    def test_latest_links_to_the_package_page_of_the_other_repo(self):
-        self.assertEqual(self.extract_toolbox("0.0.14").latest_version_source_url,
-                         "https://github.com/0xPolygon/kurtosis-cdk/pkgs/container/kurtosis-cdk-toolbox")
+    PACKAGE_URL = "https://github.com/0xPolygon/kurtosis-cdk/pkgs/container/kurtosis-cdk-toolbox"
+
+    def test_versions_link_to_the_package_page_of_the_other_repo(self):
+        toolbox = self.extract_toolbox("0.0.14")
+        self.assertEqual(toolbox.version_source_url, self.PACKAGE_URL)
+        self.assertEqual(toolbox.latest_version_source_url, self.PACKAGE_URL)
 
     def test_unknown_latest_has_no_link(self):
-        self.assertIsNone(self.extract_toolbox(None).latest_version_source_url)
+        toolbox = self.extract_toolbox(None)
+        self.assertEqual(toolbox.version_source_url, self.PACKAGE_URL)
+        self.assertIsNone(toolbox.latest_version_source_url)
 
 
 if __name__ == "__main__":

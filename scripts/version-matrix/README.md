@@ -131,7 +131,8 @@ rate limit never turns into `N/A` rows or a bump PR.
   ordered from a registry, so the latest version is the HEAD of that repo's default
   branch, and the image is behind when upstream has moved on.
 - `EXTERNAL_PACKAGE_URLS` — package pages of built images published to GHCR
-  from another repo (`toolbox`, from kurtosis-cdk): the latest version links there.
+  from another repo (`toolbox`, from kurtosis-cdk): the deployed and latest
+  versions link there.
 - `SKIPPED_IMAGES` — images deliberately left out, with the reason. Empty today.
 
 ## Pinned versions
