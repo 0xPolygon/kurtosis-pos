@@ -147,8 +147,8 @@ jobs:
             exit 1
           fi
 
-      # The config that deploys every GAR image: toolbox and ethstats-server (devtools public repo)
-      # and pos-gateway (extra registry).
+      # The config that deploys every GAR image: ethstats-server (devtools public repo) and pos-gateway
+      # (extra registry).
       - name: Deploy devnet
         run: kurtosis run --enclave="$ENCLAVE_NAME" --args-file=.github/configs/additional-services.yml .
 

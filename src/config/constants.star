@@ -61,7 +61,7 @@ IMAGES = {
     "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.10",
     "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r2",
     "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1",
-    "toolbox_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/toolbox:0.0.14",
+    "toolbox_image": "ghcr.io/0xpolygon/kurtosis-cdk-toolbox:0.0.14",
     # additional services
     "nginx_image": "nginx:1.31.11-alpine",
     "pos_gateway_image": "europe-west3-docker.pkg.dev/prj-polygonlabs-shared-prod/pos-gateway/pos-gateway:v0.2.0",
