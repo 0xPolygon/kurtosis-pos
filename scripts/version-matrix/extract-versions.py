@@ -111,6 +111,12 @@ BUILT_IMAGES = {
 # Suffix of a rebuild of the same upstream version (`ARG IMAGE_REVISION` in the Dockerfiles).
 IMAGE_REVISION = re.compile(r"-r\d+$")
 
+# Package pages of built images published to GHCR from another repo, keyed by
+# their `IMAGES` key: the latest version links there.
+EXTERNAL_PACKAGE_URLS = {
+    "toolbox_image": "https://github.com/0xPolygon/kurtosis-cdk/pkgs/container/kurtosis-cdk-toolbox",
+}
+
 # Built images tagged with the commit sha of an upstream repo. Shas cannot be
 # ordered from a registry, so "latest" is the HEAD of that repo's default branch:
 # the image is behind when upstream has moved on.
@@ -211,7 +217,8 @@ class VersionMatrixExtractor:
                     latest_version_source_url=(f"https://github.com/{upstream}/commit/{latest_version}"
                                                if upstream and latest_version else
                                                f"{REPO_URL}/pkgs/container/{name}"
-                                               if dockerfile.exists() and latest_version else None),
+                                               if dockerfile.exists() and latest_version else
+                                               EXTERNAL_PACKAGE_URLS.get(key) if latest_version else None),
                     status=self._determine_built_status(upstream_version, latest_version),
                     core=key in CORE_IMAGES,
                 )
