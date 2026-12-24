@@ -94,7 +94,8 @@ REPO_URL = "https://github.com/0xPolygon/kurtosis-pos"
 
 # Images published to a container registry rather than released on GitHub: the
 # pos-* ones are built from docker/<name>.Dockerfile in this repo and published
-# to GHCR by publish-images.yaml, toolbox lives on Artifact Registry. "Latest"
+# to GHCR by publish-images.yaml, toolbox is published to GHCR by kurtosis-cdk and
+# ethstats-server lives on Artifact Registry. "Latest"
 # is the highest tag in the registry among the tags matching the pattern. An image
 # revision suffix (`-r<n>`, see IMAGE_REVISION) is ignored when comparing versions.
 BUILT_IMAGES = {
@@ -200,7 +201,6 @@ class VersionMatrixExtractor:
                     latest_version = head_sha[:len(upstream_version)] if head_sha else None
                 else:
                     latest_version = self._get_latest_registry_tag(image, tag_pattern)
-                on_ghcr = image.split("/", 1)[0] == "ghcr.io"
                 dockerfile = self.repo_root / "docker" / f"{name}.Dockerfile"
                 components[name] = ComponentVersion(
                     version=version,
@@ -211,7 +211,7 @@ class VersionMatrixExtractor:
                     latest_version_source_url=(f"https://github.com/{upstream}/commit/{latest_version}"
                                                if upstream and latest_version else
                                                f"{REPO_URL}/pkgs/container/{name}"
-                                               if on_ghcr and latest_version else None),
+                                               if dockerfile.exists() and latest_version else None),
                     status=self._determine_built_status(upstream_version, latest_version),
                     core=key in CORE_IMAGES,
                 )

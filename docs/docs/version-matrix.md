@@ -10,7 +10,7 @@ Versions of every component the package deploys, compared against the latest ups
 
 ## Images
 
-Container images deployed by the package, pinned in [`src/config/constants.star`](https://github.com/0xPolygon/kurtosis-pos/blob/main/src/config/constants.star). For `pos-*` (built in this repo, GHCR), `toolbox` and `ethstats-server` (Artifact Registry), the latest version is the latest tag in their registry, except for `pos-el-genesis-builder`: it is tagged with a [genesis-contracts](https://github.com/0xPolygon/genesis-contracts) commit sha, so its latest version is the HEAD of that repository.
+Container images deployed by the package, pinned in [`src/config/constants.star`](https://github.com/0xPolygon/kurtosis-pos/blob/main/src/config/constants.star). For `pos-*` (built in this repo, GHCR), `toolbox` (built in kurtosis-cdk, GHCR) and `ethstats-server` (Artifact Registry), the latest version is the latest tag in their registry, except for `pos-el-genesis-builder`: it is tagged with a [genesis-contracts](https://github.com/0xPolygon/genesis-contracts) commit sha, so its latest version is the HEAD of that repository.
 
 ### Core
 

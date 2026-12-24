@@ -122,7 +122,8 @@ rate limit never turns into `N/A` rows or a bump PR.
   and re-added when linking the release.
 - `BUILT_IMAGES` — images with no GitHub release, published to a registry: the
   `pos-*` images (built from `docker/` here, published to GHCR by
-  `publish-images.yaml`) and `toolbox` and `ethstats-server` (Artifact Registry). Maps the `IMAGES` key
+  `publish-images.yaml`), `toolbox` (published to GHCR by kurtosis-cdk) and
+  `ethstats-server` (Artifact Registry). Maps the `IMAGES` key
   to `(display name, tag pattern)`; the latest version is the highest tag of the
   registry matching the pattern, read anonymously.
 - `UPSTREAM_TAGGED_IMAGES` — built images tagged with the commit sha of an upstream
