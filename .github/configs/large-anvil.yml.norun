@@ -3,6 +3,14 @@ dev:
   l1_backend: anvil
 
 polygon_pos_package:
+  network_params:
+    # With the 10s default, a no-ack can rotate the checkpoint proposer seconds
+    # after a checkpoint is buffered, before its proposer submits it to L1. The
+    # snapshot stops bor right after, so nothing replaces the orphaned
+    # checkpoint and the drain never ends. 180s keeps a no-ack invalid while
+    # checkpoints land (under a minute apart).
+    cl_checkpoint_buffer_time: 180s
+
   participants:
     # Bor validator nodes (5 total - 3 full + 2 stateless validators, 3 active block producers)
     - kind: validator

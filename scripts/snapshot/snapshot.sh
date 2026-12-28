@@ -742,6 +742,19 @@ wait_for_cross_chain_drain() {
   local queue_counts_dir
   queue_counts_dir=$(mktemp -d)
 
+  # A checkpoint buffered when a no-ack rotates the proposer is orphaned: no
+  # bridge submits it, and only a new proposal, which needs bor, replaces it
+  # once the buffer time expires. Fail fast when the same checkpoint outlives
+  # that by a margin, instead of waiting for the generic timeout.
+  local buffer_time_seconds orphan_timeout_seconds="" buffered_since="" previous_buffered_end_block=""
+  buffer_time_seconds=$(curl -sf "$cl_api_url/checkpoints/params" 2> /dev/null |
+    jq -r '.params.checkpoint_buffer_time // empty | select(test("^[0-9]+s$")) | rtrimstr("s")' || true)
+  if [[ -n "$buffer_time_seconds" ]]; then
+    orphan_timeout_seconds=$((buffer_time_seconds + 60))
+  else
+    log_warn "Could not read the checkpoint buffer time, the orphaned checkpoint check is off"
+  fi
+
   # A proposal or ack voted YES in heimdall block N is only applied in block
   # N+1, so a drained reading must still hold a few blocks later.
   local settle_blocks=3
@@ -802,6 +815,19 @@ wait_for_cross_chain_drain() {
       continue
     fi
     l1_acks=$((l1_header_block / 10000))
+
+    if [[ "$buffered_end_block" == "0" ]]; then
+      buffered_since=""
+    elif [[ "$buffered_end_block" != "$previous_buffered_end_block" ]]; then
+      buffered_since=$SECONDS
+    fi
+    previous_buffered_end_block=$buffered_end_block
+    if [[ -n "$orphan_timeout_seconds" && -n "$buffered_since" ]] &&
+      ((SECONDS - buffered_since > orphan_timeout_seconds)); then
+      rm -r "$queue_counts_dir"
+      log_error "Orphaned buffered checkpoint: end_block=${buffered_end_block} stayed buffered for more than ${orphan_timeout_seconds}s (buffer time ${buffer_time_seconds}s + 60s) with bor stopped, so no new proposal can replace it"
+      return 1
+    fi
 
     state="L1 acks=${l1_acks}, heimdall ack_count=${heimdall_acks}, buffered end_block=${buffered_end_block}, L1 state syncs=${l1_state_syncs}, heimdall state syncs=${heimdall_state_syncs}, queued bridge tasks=${queued_tasks}"
     if [[ "$state" != "$previous_state" ]]; then
