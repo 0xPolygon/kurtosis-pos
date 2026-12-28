@@ -111,7 +111,7 @@ To make sure the snapshot never captures a half-finished exchange between L1 and
 1. It stops bor first. Without bor, heimdall cannot accept new checkpoints, but the checkpoints already in flight can still be submitted to L1 and acked, since that only needs heimdall and L1.
 2. It waits until the cross-chain flows are drained, and stay so for a few heimdall blocks: no buffered checkpoint, the same checkpoint ack count and state sync count on L1 and in heimdall, and no bridge task left in rabbitmq. Only then does it stop L1, heimdall and the remaining services.
 
-A checkpoint no-ack can rotate the proposer while a checkpoint sits in the buffer, before its proposer submits it. With bor stopped, nothing replaces that orphaned checkpoint, so the script fails once the same checkpoint stays buffered for more than the checkpoint buffer time plus 60 seconds. The large configs set `cl_checkpoint_buffer_time` to `180s` so that a no-ack stays invalid while checkpoints land; with a single validator, as in the default configuration, the proposer never changes.
+A checkpoint no-ack can rotate the proposer while a checkpoint sits in the buffer, before its proposer submits it. With bor stopped, nothing replaces that orphaned checkpoint, so the script fails once the same checkpoint stays buffered for more than the checkpoint buffer time plus 60 seconds. The large configs set `cl_checkpoint_buffer_time` to `180s` so that, once the first checkpoint is acked, a no-ack stays invalid while checkpoints land (before that first ack, a no-ack is always valid); with a single validator, as in the default configuration, the proposer never changes.
 
 ```bash
 ./scripts/snapshot/snapshot.sh pos

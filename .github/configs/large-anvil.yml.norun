@@ -7,8 +7,10 @@ polygon_pos_package:
     # With the 10s default, a no-ack can rotate the checkpoint proposer seconds
     # after a checkpoint is buffered, before its proposer submits it to L1. The
     # snapshot stops bor right after, so nothing replaces the orphaned
-    # checkpoint and the drain never ends. 180s keeps a no-ack invalid while
-    # checkpoints land (under a minute apart).
+    # checkpoint and the drain never ends. Once the first checkpoint is acked,
+    # 180s keeps a no-ack invalid while checkpoints land (under a minute
+    # apart). Before that first ack a no-ack is always valid: the drain's
+    # orphaned checkpoint check catches that case.
     cl_checkpoint_buffer_time: 180s
 
   participants:
