@@ -15,6 +15,10 @@ inputs:
       monitor resolves URLs from the compose file instead of querying kurtosis.
     required: false
     default: ''
+  bor_timeout:
+    description: Time budget of the bor block progress check.
+    required: false
+    default: 5m
   skip_milestones:
     description: Skip milestone monitoring.
     required: false
@@ -83,9 +87,10 @@ runs:
 
     - name: Monitor bor block progress
       shell: bash
-      run: scripts/devnet-monitor/devnet-monitor bor ${FLAG}
+      run: scripts/devnet-monitor/devnet-monitor bor ${FLAG} --timeout ${BOR_TIMEOUT}
       env:
         FLAG: ${{ steps.target.outputs.flag }}
+        BOR_TIMEOUT: ${{ inputs.bor_timeout }}
 
     - name: Monitor heimdall block progress
       shell: bash
