@@ -160,6 +160,11 @@ jobs:
         with:
           enclave_name: restored
           compose_file: ${{ github.workspace }}/tmp/docker-compose.yaml
+          # After a restart, bor's cold cache can make the first block's span
+          # check outlast heimdall's producer rotation: the block is dropped and
+          # the stateless nodes recover through a snap sync, about 5 minutes.
+          # https://github.com/0xPolygon/bor/issues/2719
+          bor_timeout: 10m
 
       - uses: ./.github/actions/test/bridge
         with:
