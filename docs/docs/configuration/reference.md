@@ -96,7 +96,7 @@ anvil:
 | -------------- | ------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | image          | string | ghcr.io/foundry-rs/foundry:v1.11.0 | Anvil container image                                                                                 |
 | network_id     | string | 3151908                            | L1 network/chain ID                                                                                   |
-| block_time     | int    | 1                                  | Block time in seconds                                                                                 |
+| block_time     | int    | 1                                  | Block time in seconds; anvil also mines a block on each transaction (mixed mining)                    |
 | slots_in_epoch | int    | 2                                  | Number of slots per epoch (block_time × slots_in_epoch = seconds to transition from latest to safest) |
 
 ## L2 Configuration
