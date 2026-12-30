@@ -25,6 +25,7 @@ on:
           - pos-solc
           - pos-el-genesis-builder
           - pos-validator-config-generator
+          - ethstats-server
 
 permissions:
   contents: read
@@ -132,3 +133,36 @@ jobs:
       image: pos-validator-config-generator
       push: true
       platforms: linux/amd64,linux/arm64
+
+  # ethstats-server is not built here: its pinned tag is copied as is from the Artifact
+  # Registry public repository, where it was pushed by hand, to GHCR. A tag already on
+  # GHCR is kept.
+  mirror-ethstats-server:
+    if: ${{ inputs.image == 'all' || inputs.image == 'ethstats-server' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Copy the pinned tag to GHCR
+        run: |
+          ref=$(grep -oE 'ghcr\.io/0xpolygon/kurtosis-pos-ethstats-server:[^"]+' src/config/constants.star)
+          if docker buildx imagetools inspect "${ref}" > /dev/null 2>&1; then
+            echo "${ref} is already published"
+            exit 0
+          fi
+          docker buildx imagetools create --tag "${ref}" \
+            "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/ethstats-server:${ref##*:}"

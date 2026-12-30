@@ -265,7 +265,7 @@ Keys:
 
 | Field     | Type   | Default                                                                                 | Description                                                               |
 | --------- | ------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| image     | string | europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/ethstats-server:9da2124 | Image used to deploy the ethstats server                                  |
+| image     | string | ghcr.io/0xpolygon/kurtosis-pos-ethstats-server:9da2124 | Image used to deploy the ethstats server                                  |
 | ws_secret | string | sharedsecret                                                                            | Shared secret used to authenticate nodes reporting to the ethstats server |
 
 ### `observability_params`
@@ -292,4 +292,4 @@ Deployed if and only if at least one participant sets `el_bor_use_sequence_store
 
 | Field |  Type  |                 Default                  |               Description               |
 | ----- | ------ | ---------------------------------------- | --------------------------------------- |
-| image | string | ghcr.io/0xpolygon/status-checker:v0.2.10 | Image used to deploy the status checker |
+| image | string | ghcr.io/0xpolygon/status-checker:v0.2.12 | Image used to deploy the status checker |
