@@ -260,6 +260,7 @@ def _parse_ethereum_args(plan, ethereum_args):
 
 def _parse_polygon_pos_args(plan, polygon_pos_args):
     polygon_pos_args = dict(polygon_pos_args) if polygon_pos_args else {}
+    sanity_check.check_renamed_ethstats(polygon_pos_args)
 
     # Parse the polygon pos input args and set defaults if needed.
     result = {}

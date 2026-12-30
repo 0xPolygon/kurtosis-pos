@@ -148,8 +148,6 @@ DEV_PARAMS = [
 
 
 def sanity_check_polygon_args(plan, input_args):
-    _check_renamed_ethstats(input_args)
-
     # Validate top-level config.
     for param in input_args.keys():
         if param not in POLYGON_POS_PARAMS.keys():
@@ -310,9 +308,9 @@ def sanity_check_dev_args(plan, input_args):
             )
 
 
-# Renamed in v1.6.0; checked before the generic errors so an old config gets the
-# new name. Remove after one release.
-def _check_renamed_ethstats(input_args):
+# Renamed in v1.6.0. Called on the raw input, since parsing drops unknown keys
+# before sanity_check_polygon_args sees them. Remove after one release.
+def check_renamed_ethstats(input_args):
     if "ethstats_server" in input_args.get("additional_services", []):
         fail("`ethstats_server` was renamed `ethstats`: update `additional_services`.")
     if "ethstats_server_params" in input_args:
