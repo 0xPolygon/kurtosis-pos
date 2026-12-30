@@ -95,7 +95,7 @@ REPO_URL = "https://github.com/0xPolygon/kurtosis-pos"
 # Images published to a container registry rather than released on GitHub: the
 # pos-* ones are built from docker/<name>.Dockerfile in this repo and published
 # to GHCR by publish-images.yaml, toolbox is published to GHCR by kurtosis-cdk and
-# ethstats-server is copied to GHCR by publish-images.yaml. "Latest"
+# ethstats-server is built by publish-images.yaml from goerli/ethstats-server. "Latest"
 # is the highest tag in the registry among the tags matching the pattern. An image
 # revision suffix (`-r<n>`, see IMAGE_REVISION) is ignored when comparing versions.
 BUILT_IMAGES = {

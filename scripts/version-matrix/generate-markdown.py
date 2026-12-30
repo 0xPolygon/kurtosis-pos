@@ -112,7 +112,7 @@ class MarkdownMatrixGenerator:
         md += "## Images\n\n"
         md += "Container images deployed by the package, pinned in "
         md += f"[`src/config/constants.star`]({REPO_URL}/blob/main/src/config/constants.star). "
-        md += "For `pos-*` (built in this repo, GHCR), `toolbox` (built in kurtosis-cdk, GHCR) and `ethstats-server` (copied to GHCR), "
+        md += "For `pos-*` (built in this repo, GHCR), `toolbox` (built in kurtosis-cdk, GHCR) and `ethstats-server` (built from goerli/ethstats-server, GHCR), "
         md += "the latest version is the latest tag in their registry, except for the images tagged with an "
         md += "upstream commit sha: `pos-el-genesis-builder` ([genesis-contracts](https://github.com/0xPolygon/genesis-contracts)) "
         md += "and `ethstats-server` ([goerli/ethstats-server](https://github.com/goerli/ethstats-server)), "

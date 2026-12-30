@@ -134,13 +134,12 @@ jobs:
       push: true
       platforms: linux/amd64,linux/arm64
 
-  # ethstats-server is not built here: its pinned tag is copied as is from the Artifact
-  # Registry public repository, where it was pushed by hand, to GHCR. A tag already on
-  # GHCR is kept.
-  mirror-ethstats-server:
-    if: ${{ inputs.image == 'all' || inputs.image == 'ethstats-server' }}
+  # ethstats-server is built from goerli/ethstats-server at the commit its pinned tag names, with
+  # that repository's own Dockerfile. On push, only when the pinned tag is not on GHCR yet.
+  publish-ethstats-server:
+    if: ${{ github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ethstats-server' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -149,20 +148,40 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Resolve the pinned tag
+        id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          ref=$(grep -oE 'ghcr\.io/0xpolygon/kurtosis-pos-ethstats-server:[^"]+' src/config/constants.star)
+          if [[ "${EVENT}" == "push" ]] && docker manifest inspect "${ref}" > /dev/null 2>&1; then
+            echo "${ref} is published"
+            exit 0
+          fi
+          commit=$(gh api "repos/goerli/ethstats-server/commits/${ref##*:}" --jq .sha)
+          echo "ref=${ref}" >> "${GITHUB_OUTPUT}"
+          echo "commit=${commit}" >> "${GITHUB_OUTPUT}"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: steps.pin.outputs.ref != ''
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.pin.outputs.ref != ''
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.pin.outputs.ref != ''
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Copy the pinned tag to GHCR
+      - name: Build and push
+        if: steps.pin.outputs.ref != ''
+        env:
+          REF: ${{ steps.pin.outputs.ref }}
+          COMMIT: ${{ steps.pin.outputs.commit }}
         run: |
-          ref=$(grep -oE 'ghcr\.io/0xpolygon/kurtosis-pos-ethstats-server:[^"]+' src/config/constants.star)
-          if docker buildx imagetools inspect "${ref}" > /dev/null 2>&1; then
-            echo "${ref} is already published"
-            exit 0
-          fi
-          docker buildx imagetools create --tag "${ref}" \
-            "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/ethstats-server:${ref##*:}"
+          docker buildx build --push --platform linux/amd64,linux/arm64 \
+            --label org.opencontainers.image.source=https://github.com/0xPolygon/kurtosis-pos \
+            --tag "${REF}" "https://github.com/goerli/ethstats-server.git#${COMMIT}"
