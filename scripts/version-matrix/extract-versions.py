@@ -95,7 +95,7 @@ REPO_URL = "https://github.com/0xPolygon/kurtosis-pos"
 # Images published to a container registry rather than released on GitHub: the
 # pos-* ones are built from docker/<name>.Dockerfile in this repo and published
 # to GHCR by publish-images.yaml, toolbox is published to GHCR by kurtosis-cdk and
-# ethstats-server is built by publish-images.yaml from goerli/ethstats-server. "Latest"
+# ethstats is built by publish-images.yaml from goerli/ethstats-server. "Latest"
 # is the highest tag in the registry among the tags matching the pattern. An image
 # revision suffix (`-r<n>`, see IMAGE_REVISION) is ignored when comparing versions.
 BUILT_IMAGES = {
@@ -105,7 +105,7 @@ BUILT_IMAGES = {
     "pos_validator_config_generator_image": ("pos-validator-config-generator", r"\d+\.\d+\.\d+(-r\d+)?"),
     "toolbox_image": ("toolbox", r"\d+\.\d+\.\d+"),
     # Tagged with the goerli/ethstats-server commit sha.
-    "ethstats_server_image": ("ethstats-server", r"[0-9a-f]{7,40}"),
+    "ethstats_image": ("ethstats", r"[0-9a-f]{7,40}"),
 }
 
 # Suffix of a rebuild of the same upstream version (`ARG IMAGE_REVISION` in the Dockerfiles).
@@ -122,7 +122,7 @@ EXTERNAL_PACKAGE_URLS = {
 # the image is behind when upstream has moved on.
 UPSTREAM_TAGGED_IMAGES = {
     "pos_el_genesis_builder_image": "0xPolygon/genesis-contracts",
-    "ethstats_server_image": "goerli/ethstats-server",
+    "ethstats_image": "goerli/ethstats-server",
 }
 
 # Images intentionally left out of the matrix, with the reason. Keeping this

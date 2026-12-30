@@ -23,11 +23,11 @@ def launch(
     el_account,
     el_static_nodes,
     container_proc_manager_artifact,
-    ethstats_server_params,
+    ethstats_params,
 ):
-    ethstats_server_secret = ""
-    if ethstats_server_params:
-        ethstats_server_secret = ethstats_server_params.get("ws_secret")
+    ethstats_secret = ""
+    if ethstats_params:
+        ethstats_secret = ethstats_params.get("ws_secret")
 
     # Bor supports comma-separated Heimdall endpoints natively via
     # eth/ethconfig/config.go::parseURLs — the [heimdall].url field
@@ -79,7 +79,7 @@ def launch(
                         constants.SEQSTORE_GATEWAY_SERVICE_NAME,
                         constants.SEQSTORE_GRPC_PORT_NUMBER,
                     ),
-                    "ethstats_server_secret": ethstats_server_secret,
+                    "ethstats_secret": ethstats_secret,
                     # ports
                     "rpc_port_number": shared.RPC_PORT_NUMBER,
                     "ws_port_number": shared.WS_PORT_NUMBER,
@@ -87,7 +87,7 @@ def launch(
                     "metrics_port_number": shared.METRICS_PORT_NUMBER,
                     "pprof_port_number": shared.PPROF_PORT_NUMBER,
                     "grpc_port_number": shared.GRPC_PORT_NUMBER,
-                    "ethstats_server_port_number": constants.ETHSTATS_SERVER_PORT_NUMBER,
+                    "ethstats_port_number": constants.ETHSTATS_PORT_NUMBER,
                 },
             ),
         },

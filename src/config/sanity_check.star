@@ -84,7 +84,7 @@ POLYGON_POS_PARAMS = {
     "status_checker_params": [
         "image",
     ],
-    "ethstats_server_params": [
+    "ethstats_params": [
         "image",
         "ws_secret",
     ],
@@ -148,6 +148,8 @@ DEV_PARAMS = [
 
 
 def sanity_check_polygon_args(plan, input_args):
+    _check_renamed_ethstats(input_args)
+
     # Validate top-level config.
     for param in input_args.keys():
         if param not in POLYGON_POS_PARAMS.keys():
@@ -208,20 +210,18 @@ def sanity_check_polygon_args(plan, input_args):
                 "`status_checker_params` must be empty when the status checker is not deployed."
             )
 
-    # Make sure ethstats server params are defined only if the ethstats server is deployed.
-    if constants.ADDITIONAL_SERVICES.ethstats_server in additional_services:
-        _validate_dict(input_args, "ethstats_server_params")
-        ethstats_server_params = input_args.get("ethstats_server_params")
-        if not "image" in ethstats_server_params:
+    # Make sure ethstats params are defined only if ethstats is deployed.
+    if constants.ADDITIONAL_SERVICES.ethstats in additional_services:
+        _validate_dict(input_args, "ethstats_params")
+        ethstats_params = input_args.get("ethstats_params")
+        if not "image" in ethstats_params:
             fail(
-                '`ethstats_server_params` must include the "image" field when the status checker is deployed'
+                '`ethstats_params` must include the "image" field when ethstats is deployed'
             )
     else:
-        ethstats_server_params = input_args.get("ethstats_server_params", {})
-        if ethstats_server_params:
-            fail(
-                "`ethstats_server_params` must be empty when the status checker is not deployed."
-            )
+        ethstats_params = input_args.get("ethstats_params", {})
+        if ethstats_params:
+            fail("`ethstats_params` must be empty when ethstats is not deployed.")
 
     # Make sure nginx params are defined only if nginx is deployed.
     if constants.ADDITIONAL_SERVICES.nginx in additional_services:
@@ -308,6 +308,15 @@ def sanity_check_dev_args(plan, input_args):
             fail(
                 "`dev.matic_contract_addresses_filepath` must be specified when `dev.should_deploy_matic_contracts` is set to false!"
             )
+
+
+# Renamed in v1.6.0; checked before the generic errors so an old config gets the
+# new name. Remove after one release.
+def _check_renamed_ethstats(input_args):
+    if "ethstats_server" in input_args.get("additional_services", []):
+        fail("`ethstats_server` was renamed `ethstats`: update `additional_services`.")
+    if "ethstats_server_params" in input_args:
+        fail("`ethstats_server_params` was renamed `ethstats_params`.")
 
 
 def _validate_list(input_args, category):

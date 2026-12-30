@@ -12,7 +12,7 @@ polygon_pos_package:
   additional_services:
     # - blockscout
     - bridge_spammer
-    - ethstats_server
+    - ethstats
     - observability
     - pos_gateway
     - status_checker

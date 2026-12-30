@@ -45,7 +45,7 @@ ADDITIONAL_SERVICES = struct(
     pos_gateway="pos_gateway",
     tx_spammer="tx_spammer",
     status_checker="status_checker",
-    ethstats_server="ethstats_server",
+    ethstats="ethstats",
 )
 
 IMAGES = {
@@ -70,7 +70,7 @@ IMAGES = {
     "prometheus_image": "ghcr.io/prometheus/prometheus:v3.17.0",
     "grafana_image": "grafana/grafana:13.4.1",
     "panoptichain_image": "ghcr.io/0xpolygon/panoptichain:v8.3.2",
-    "ethstats_server_image": "ghcr.io/0xpolygon/ethstats:b062809",
+    "ethstats_image": "ghcr.io/0xpolygon/ethstats:b062809",
     # sequence store (preconfirmation experiment)
     # Internal package for preconfirmations
     "seqstore_image": "ghcr.io/0xpolygon/sequence-store:v0.1.0",
@@ -122,8 +122,8 @@ CL_COMPACTION_INTERVAL = 1000
 CL_STORAGE_PRUNING_INTERVAL = "10m0s"
 CL_INDEXER_PRUNING_ENABLED = False
 
-ETHSTATS_SERVER_PORT_NUMBER = 3000
-ETHSTATS_SERVER_WS_SECRET = "sharedsecret"
+ETHSTATS_PORT_NUMBER = 3000
+ETHSTATS_WS_SECRET = "sharedsecret"
 
 EL_HARD_FORK_BLOCKS = {
     "jaipur": 0,

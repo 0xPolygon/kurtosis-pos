@@ -93,28 +93,29 @@ def test_sanity_check_with_status_checker(plan):
     }
 
 
-def test_sanity_check_with_ethstats_server_missing_image(plan):
+def test_sanity_check_with_ethstats_missing_image(plan):
     args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
         "additional_services": [
-            constants.ADDITIONAL_SERVICES.ethstats_server,
+            constants.ADDITIONAL_SERVICES.ethstats,
         ],
-        "ethstats_server_params": {},
+        "ethstats_params": {},
     }
     expect.fails(
         lambda: sanity_check.sanity_check_polygon_args(plan, args),
-        '`ethstats_server_params` must include the "image" field when the status checker is deployed',
+        '`ethstats_params` must include the "image" field when ethstats is deployed',
     )
 
 
-def test_sanity_check_with_ethstats_server(plan):
+def test_sanity_check_with_ethstats(plan):
     args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
         "additional_services": [
-            constants.ADDITIONAL_SERVICES.ethstats_server,
+            constants.ADDITIONAL_SERVICES.ethstats,
         ],
-        "ethstats_server_params": {
-            "image": constants.IMAGES.get("ethstats_server_image"),
+        "ethstats_params": {
+            "image": constants.IMAGES.get("ethstats_image"),
         },
     }
+    sanity_check.sanity_check_polygon_args(plan, args)
 
 
 def test_sanity_check_with_nginx_missing_image(plan):
@@ -164,4 +165,26 @@ def test_sanity_check_with_pos_gateway_params_but_pos_gateway_not_deployed(plan)
     expect.fails(
         lambda: sanity_check.sanity_check_polygon_args(plan, args),
         "`pos_gateway_params` must be empty when pos_gateway is not deployed.",
+    )
+
+
+# ethstats_server and ethstats_server_params were renamed in v1.6.0: an old
+# config gets the new name, before the generic "Invalid item/parameter" errors.
+def test_sanity_check_rejects_renamed_ethstats_server(plan):
+    args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
+        "additional_services": ["ethstats_server"],
+    }
+    expect.fails(
+        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        "`ethstats_server` was renamed `ethstats`",
+    )
+
+
+def test_sanity_check_rejects_renamed_ethstats_server_params(plan):
+    args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
+        "ethstats_server_params": {"ws_secret": "secret"},
+    }
+    expect.fails(
+        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        "`ethstats_server_params` was renamed `ethstats_params`",
     )

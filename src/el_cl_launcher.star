@@ -67,7 +67,7 @@ def launch(
     # created.
 
     # Pass 1: launch all CLs and remember the slot ↔ participant mapping.
-    ethstats_server_params = polygon_pos_args.get("ethstats_server_params")
+    ethstats_params = polygon_pos_args.get("ethstats_params")
     slots = []  # [{participant, participant_index, cl_context}, ...]
     participant_index = 0
     validator_index = 0
@@ -146,7 +146,7 @@ def launch(
             el_account,
             network_data.el_static_nodes,
             container_proc_manager_artifact,
-            ethstats_server_params,
+            ethstats_params,
         )
 
         all_participants.append(
