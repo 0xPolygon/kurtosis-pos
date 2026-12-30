@@ -124,9 +124,12 @@ jq -n \
 # Deploy sPOL contracts on L1, then L2, in separate forge runs so that only the
 # L1 run simulates with Amsterdam gas pricing. Each run writes
 # script/deployment.json with the other chain's addresses zeroed, so keep both.
+# --slow sends each transaction once the previous one is confirmed. Without it,
+# a slow or failed send to geth makes Forge resend a transaction that already
+# landed, and it aborts on "nonce too low" with the rest of the batch mined.
 forge script --hardfork "${L1_HARDFORK}" script/deployPerChain.s.sol:DeployPerChain \
   --sig 'runL1(string)' 'ethereum-polygon' \
-  --rpc-url "${L1_RPC_URL}" --broadcast --legacy
+  --rpc-url "${L1_RPC_URL}" --broadcast --slow --legacy
 mv script/deployment.json script/deployment-l1.json
 SPOL_MESSENGER_PROXY=$(jq -re '.sPOL_L1.sPOLMessengerProxy' script/deployment-l1.json)
 forge_script_l2 script/deployPerChain.s.sol:DeployPerChain \
