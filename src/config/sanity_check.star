@@ -144,6 +144,7 @@ DEV_PARAMS = [
     "l2_el_genesis_filepath",
     "l2_cl_genesis_filepath",
     "matic_contract_addresses_filepath",
+    "predeploy_l1_contracts",  # boolean
 ]
 
 

@@ -58,7 +58,7 @@ IMAGES = {
     "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.13.2",
     "l2_cl_queue_image": "rabbitmq:4.4.2",
     # utilities
-    "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.10",
+    "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.11",
     "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r2",
     "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1",
     "toolbox_image": "ghcr.io/0xpolygon/kurtosis-cdk-toolbox:0.0.15",
@@ -87,6 +87,8 @@ SEQSTORE_GRPC_PORT_NUMBER = 9550
 L1_CHAIN_ID = "3151908"  # 0x301824
 # L1 hardfork: anvil runs it and forge simulates L1 scripts with it. Keep in sync with the last L1 fork.
 L1_HARDFORK = "amsterdam"
+# Where the contract deployer image keeps the L1 state baked per validator count.
+PREDEPLOY_DIR = "/opt/predeploy"
 # Anvil block gas limit. Anvil's --load-state replaces the block env, so an empty "block" in the
 # genesis gives u64::MAX and gas estimation then fails ("greater than the block gas limit").
 L1_ANVIL_BLOCK_GAS_LIMIT = 100000000

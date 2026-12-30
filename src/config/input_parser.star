@@ -7,6 +7,8 @@ DEV_ARGS = {
     "l1_backend": constants.L1_BACKEND.ethereum_package,
     "should_deploy_l1": True,
     "should_deploy_matic_contracts": True,
+    # Use the L1 state baked into the contract deployer image when the config matches it.
+    "predeploy_l1_contracts": True,
 }
 
 

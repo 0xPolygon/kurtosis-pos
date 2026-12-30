@@ -1,0 +1,5 @@
+# Every pull request job loads the L1 contracts baked into the contract deployer image.
+# This nightly job deploys them with the live L1 scripts instead, so the scripts keep CI
+# coverage.
+dev:
+  predeploy_l1_contracts: false
