@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euxo pipefail
 
-source /opt/data/l2/forge-script-l2.sh
+source /opt/data/l2/forge-script-until-canonical.sh
 
 # cast send for the L1 calls that follow a receipt. geth's pool resets asynchronously after a new
 # block, so the next send can pick the nonce of the transaction just mined and be rejected. The
@@ -132,7 +132,7 @@ forge script --hardfork "${L1_HARDFORK}" script/deployPerChain.s.sol:DeployPerCh
   --rpc-url "${L1_RPC_URL}" --broadcast --slow --legacy
 mv script/deployment.json script/deployment-l1.json
 SPOL_MESSENGER_PROXY=$(jq -re '.sPOL_L1.sPOLMessengerProxy' script/deployment-l1.json)
-forge_script_l2 script/deployPerChain.s.sol:DeployPerChain \
+forge_script_until_canonical forge script script/deployPerChain.s.sol:DeployPerChain \
   --sig 'runL2(string,address)' 'ethereum-polygon' "${SPOL_MESSENGER_PROXY}" \
   --rpc-url "${L2_RPC_URL}" --broadcast --legacy
 jq -s '{sPOL_L1: .[0].sPOL_L1, sPOL_L2: .[1].sPOL_L2}' \
