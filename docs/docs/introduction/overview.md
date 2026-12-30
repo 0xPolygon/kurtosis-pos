@@ -12,7 +12,7 @@ This project provides a modular, reproducible environment for developing, testin
 Specifically, this package will:
 
 1. Spin up a local L1 blockchain, fully customizable with multi-client support, leveraging the [Ethereum Kurtosis package](https://github.com/ethpandaops/ethereum-package).
-2. Deploy Polygon PoS contracts to L1 and stake for each validator. With the default config and 1 to 5 validators on an `ethereum-package` L1, the package loads that L1 state, baked into the contract deployer image, in the L1 genesis instead (`dev.predeploy_l1_contracts`).
+2. Deploy Polygon PoS contracts to L1 and stake for each validator. With the default config and 1 to 6 validators on an `ethereum-package` L1, the package loads that L1 state, baked into the contract deployer image, in the L1 genesis instead (`dev.predeploy_l1_contracts`).
 3. Generate L2 consensus and execution layer genesis information.
 4. Configure and launch a network of Polygon PoS nodes.
 

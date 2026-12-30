@@ -39,7 +39,7 @@ def test_inputs_validators_are_the_first_default_accounts(plan):
 
 
 def test_inputs_validator_counts(plan):
-    expect.eq(predeploy.load_inputs()["validator_counts"], [1, 2, 3, 4, 5])
+    expect.eq(predeploy.load_inputs()["validator_counts"], [1, 2, 3, 4, 5, 6])
 
 
 def _validators(n):
@@ -65,15 +65,15 @@ def test_select_default_config(plan):
 
 
 def test_select_each_baked_count(plan):
-    for n in [1, 2, 3, 4, 5]:
+    for n in [1, 2, 3, 4, 5, 6]:
         result = _select(plan, validator_accounts=_validators(n))
         expect.eq(result.validator_count, n)
 
 
 def test_select_live_on_an_unbaked_count(plan):
-    result = _select(plan, validator_accounts=_validators(6))
+    result = _select(plan, validator_accounts=_validators(7))
     expect.eq(result.validator_count, None)
-    expect.eq(result.reason, "6 validators, the baked counts are [1, 2, 3, 4, 5]")
+    expect.eq(result.reason, "7 validators, the baked counts are [1, 2, 3, 4, 5, 6]")
 
 
 def test_select_live_on_other_validator_keys(plan):

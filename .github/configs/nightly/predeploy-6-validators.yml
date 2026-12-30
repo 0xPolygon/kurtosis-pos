@@ -1,0 +1,9 @@
+# Count 6 is baked into the contract deployer image but no other CI config runs it: this
+# nightly job deploys a devnet with 6 validators on the predeployed L1 state.
+polygon_pos_package:
+  participants:
+    - kind: validator
+      el_bor_archive_mode: true
+      count: 1
+    - kind: validator
+      count: 5

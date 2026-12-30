@@ -4,7 +4,8 @@
     2,
     3,
     4,
-    5
+    5,
+    6
   ],
   "admin_private_key": "0xd40311b5a5ca5eaeb48dfba5403bde4993ece8eccf4190e98e19fcd4754260ea",
   "admin_balance_eth": 1000000000,
@@ -34,6 +35,10 @@
     {
       "address": "0x5555583243bbaaddb38713c6c008701cdae73a75",
       "public_key": "0x7d4da03729b41a65b2d3bfc8a92d1630105a8fb0125e80a7d7e8fc19d9d3959825c2940f9ec559708c7ce6d8f70cf2dabf2bcc1fff3f8ce3079975bc84d326af"
+    },
+    {
+      "address": "0x66666f88bc5720214b941fc9c9d3190093c94b4a",
+      "public_key": "0x4aa82a635dc133c6bb377ecddbc5cd75f91cc2929b9be6917d1ce49d46880415daab8816fea49df0c4ab36006e3ed7105b5aec92509b3b0dcff0d817e5647fe1"
     }
   ]
 }

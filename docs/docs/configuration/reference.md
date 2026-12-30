@@ -31,7 +31,7 @@ dev:
 | l2_el_genesis_filepath            | string | -                | Path to a pre-built L2 EL genesis file. Required when `should_deploy_matic_contracts: false`                                                                                                                                        |
 | l2_cl_genesis_filepath            | string | -                | Path to a pre-built L2 CL genesis file. Required when `should_deploy_matic_contracts: false`                                                                                                                                        |
 | matic_contract_addresses_filepath | string | -                | Path to a JSON of already-deployed MATIC contract addresses. Required when `should_deploy_matic_contracts: false`                                                                                                                   |
-| predeploy_l1_contracts            | bool   | true             | Load the L1 contracts baked into the contract deployer image in the L1 genesis instead of deploying them. Applies only to the default config with 1 to 5 validators on an `ethereum-package` L1; any other config deploys them live |
+| predeploy_l1_contracts            | bool   | true             | Load the L1 contracts baked into the contract deployer image in the L1 genesis instead of deploying them. Applies only to the default config with 1 to 6 validators on an `ethereum-package` L1; any other config deploys them live |
 
 ## L1 Configuration
 

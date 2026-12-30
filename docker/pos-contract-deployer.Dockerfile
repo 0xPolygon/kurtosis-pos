@@ -142,8 +142,8 @@ RUN forge build
 # Bake the L1 state of the live L1 deploy chain once per validator count, for the package
 # to predeploy it in the L1 genesis (src/contracts/predeploy.star). The publish build runs
 # arm64 under QEMU, where anvil and forge would be several times slower, and the baked
-# state does not depend on the architecture: this stage runs on the build platform, with
-# its own foundry, and reads only platform-independent files from the builder.
+# state does not depend on the architecture: these stages run on the build platform, with
+# their own foundry, and read only platform-independent files from the builder.
 FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS bake
 ARG FOUNDRY_VERSION
 RUN apt-get update \
@@ -160,7 +160,35 @@ COPY --from=builder /opt/pos-portal /opt/pos-portal
 COPY --from=builder /opt/pol-token /opt/pol-token
 COPY static_files/contracts/l1/deploy-plasma-bridge.sh static_files/contracts/l1/migrate-matic-to-pol-token.sh static_files/contracts/l1/deploy-pos-bridge.sh static_files/contracts/l1/upgrade-validator-share.sh /opt/data/l1/
 COPY static_files/contracts/l1/predeploy /opt/data/l1/predeploy
-RUN bash /opt/data/l1/predeploy/bake.sh /opt/predeploy
+
+# One stage per count in validator_counts of static_files/contracts/l1/predeploy/inputs.json,
+# so that BuildKit runs them in parallel: the L1 scripts work in fixed /opt paths, and
+# forge compiles different code from another root. bake-check fails when they disagree.
+FROM bake AS bake-1
+RUN bash /opt/data/l1/predeploy/bake.sh run 1 /opt/predeploy/1
+FROM bake AS bake-2
+RUN bash /opt/data/l1/predeploy/bake.sh run 2 /opt/predeploy/2
+FROM bake AS bake-3
+RUN bash /opt/data/l1/predeploy/bake.sh run 3 /opt/predeploy/3
+FROM bake AS bake-4
+RUN bash /opt/data/l1/predeploy/bake.sh run 4 /opt/predeploy/4
+FROM bake AS bake-5
+RUN bash /opt/data/l1/predeploy/bake.sh run 5 /opt/predeploy/5
+FROM bake AS bake-6
+RUN bash /opt/data/l1/predeploy/bake.sh run 6 /opt/predeploy/6
+# The largest count again, a day later and 1000 blocks further, for the time check.
+FROM bake AS bake-shifted
+RUN bash /opt/data/l1/predeploy/bake.sh run 6 /opt/predeploy-shifted shifted
+
+FROM bake AS bake-check
+COPY --from=bake-1 /opt/predeploy /opt/predeploy
+COPY --from=bake-2 /opt/predeploy /opt/predeploy
+COPY --from=bake-3 /opt/predeploy /opt/predeploy
+COPY --from=bake-4 /opt/predeploy /opt/predeploy
+COPY --from=bake-5 /opt/predeploy /opt/predeploy
+COPY --from=bake-6 /opt/predeploy /opt/predeploy
+COPY --from=bake-shifted /opt/predeploy-shifted /opt/predeploy-shifted
+RUN bash /opt/data/l1/predeploy/bake.sh check /opt/predeploy /opt/predeploy-shifted
 
 FROM debian:bookworm-slim
 LABEL description="Polygon PoS contracts deployment image (pos-contracts + pos-portal + fx-portal + spol-contracts + pol-token)"
@@ -251,7 +279,7 @@ COPY --from=builder /opt/pol-token/out ./out
 COPY --from=builder /opt/pol-token/cache ./cache
 
 # L1 state baked per validator count, extracted by the package on the predeploy path.
-COPY --from=bake /opt/predeploy /opt/predeploy
+COPY --from=bake-check /opt/predeploy /opt/predeploy
 
 # No default workdir — every wrapper script `cd`s into the right repo itself.
 WORKDIR /
