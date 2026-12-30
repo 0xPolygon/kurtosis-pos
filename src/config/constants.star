@@ -61,16 +61,16 @@ IMAGES = {
     "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.10",
     "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r2",
     "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1",
-    "toolbox_image": "ghcr.io/0xpolygon/kurtosis-cdk-toolbox:0.0.14",
+    "toolbox_image": "ghcr.io/0xpolygon/kurtosis-cdk-toolbox:0.0.15",
     # additional services
     "nginx_image": "nginx:1.31.11-alpine",
     "pos_gateway_image": "europe-west3-docker.pkg.dev/prj-polygonlabs-shared-prod/pos-gateway/pos-gateway:v0.2.0",
-    "status_checker_image": "ghcr.io/0xpolygon/status-checker:v0.2.10",
+    "status_checker_image": "ghcr.io/0xpolygon/status-checker:v0.2.12",
     # observability
     "prometheus_image": "ghcr.io/prometheus/prometheus:v3.17.0",
     "grafana_image": "grafana/grafana:13.4.1",
     "panoptichain_image": "ghcr.io/0xpolygon/panoptichain:v8.3.2",
-    "ethstats_server_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/ethstats-server:9da2124",
+    "ethstats_server_image": "ghcr.io/0xpolygon/ethstats:9da2124",
     # sequence store (preconfirmation experiment)
     # Internal package for preconfirmations
     "seqstore_image": "ghcr.io/0xpolygon/sequence-store:v0.1.0",
