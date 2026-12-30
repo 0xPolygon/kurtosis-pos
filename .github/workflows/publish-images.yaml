@@ -161,7 +161,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
         run: |
-          ref=$(grep -oE 'ghcr\.io/0xpolygon/kurtosis-pos-ethstats:[^"]+' src/config/constants.star)
+          ref=$(grep -oE 'ghcr\.io/0xpolygon/ethstats:[^"]+' src/config/constants.star)
           if [[ "${EVENT}" == "push" ]] && docker manifest inspect "${ref}" > /dev/null 2>&1; then
             echo "${ref} is published"
             exit 0
