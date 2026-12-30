@@ -1,5 +1,4 @@
 constants = import_module("../config/constants.star")
-hex = import_module("../hex/hex.star")
 input_parser = import_module("../config/input_parser.star")
 predeploy = import_module("./predeploy.star")
 prefunded_accounts_module = import_module("../prefunded_accounts/accounts.star")

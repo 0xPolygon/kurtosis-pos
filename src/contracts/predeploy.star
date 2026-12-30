@@ -1,6 +1,5 @@
 constants = import_module("../config/constants.star")
 hex = import_module("../hex/hex.star")
-input_parser = import_module("../config/input_parser.star")
 
 # The inputs the deployer image bakes the L1 state with. The image build copies this
 # file, so changing it requires a new image tag (scripts/setup-images/images.py check).

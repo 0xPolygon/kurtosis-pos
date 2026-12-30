@@ -87,8 +87,11 @@ check() {
     python3 "${here}/alloc.py" check-code "${predeploy}/${count}/alloc.json" \
       /opt/pos-contracts-anvil-pos/out /opt/pos-contracts-main/out /opt/pos-portal/out /opt/pol-token/out
   done
-  # A slot that differs from the shifted bake holds a bake-time timestamp or block
-  # number, which alloc-rules.json must allow after showing it is harmless.
+  # The shifted bake starts anvil a day later (--timestamp) and mines 1000 blocks before
+  # the scripts, so a slot that differs holds a bake-time timestamp, block number or block
+  # hash, which alloc-rules.json must allow after showing it is harmless. Only the largest
+  # count is shifted: the smaller counts run the same code, the staking loop fewer times.
+  # A script branch that depends on the count would need its own shifted bake.
   local largest
   largest=$(jq -r '.validator_counts | max' "${inputs}")
   python3 "${here}/alloc.py" check-time "${predeploy}/${largest}/alloc.json" "${shifted}/alloc.json" \
