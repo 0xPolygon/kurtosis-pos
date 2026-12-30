@@ -265,7 +265,7 @@ Keys:
 
 | Field     | Type   | Default                                                                                 | Description                                                               |
 | --------- | ------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| image     | string | ghcr.io/0xpolygon/ethstats:9da2124                                                      | Image used to deploy the ethstats server                                  |
+| image     | string | ghcr.io/0xpolygon/ethstats:b062809                                                      | Image used to deploy the ethstats server                                  |
 | ws_secret | string | sharedsecret                                                                            | Shared secret used to authenticate nodes reporting to the ethstats server |
 
 ### `observability_params`
