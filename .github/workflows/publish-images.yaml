@@ -25,7 +25,7 @@ on:
           - pos-solc
           - pos-el-genesis-builder
           - pos-validator-config-generator
-          - ethstats-server
+          - ethstats
 
 permissions:
   contents: read
@@ -134,10 +134,10 @@ jobs:
       push: true
       platforms: linux/amd64,linux/arm64
 
-  # ethstats-server is built from goerli/ethstats-server at the commit its pinned tag names, with
+  # The ethstats image is built from goerli/ethstats-server at the commit its pinned tag names, with
   # that repository's own Dockerfile. On push, only when the pinned tag is not on GHCR yet.
-  publish-ethstats-server:
-    if: ${{ github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ethstats-server' }}
+  publish-ethstats:
+    if: ${{ github.event_name == 'push' || inputs.image == 'all' || inputs.image == 'ethstats' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -161,7 +161,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
         run: |
-          ref=$(grep -oE 'ghcr\.io/0xpolygon/kurtosis-pos-ethstats-server:[^"]+' src/config/constants.star)
+          ref=$(grep -oE 'ghcr\.io/0xpolygon/kurtosis-pos-ethstats:[^"]+' src/config/constants.star)
           if [[ "${EVENT}" == "push" ]] && docker manifest inspect "${ref}" > /dev/null 2>&1; then
             echo "${ref} is published"
             exit 0

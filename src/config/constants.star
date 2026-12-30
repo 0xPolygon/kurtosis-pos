@@ -70,7 +70,7 @@ IMAGES = {
     "prometheus_image": "ghcr.io/prometheus/prometheus:v3.17.0",
     "grafana_image": "grafana/grafana:13.4.1",
     "panoptichain_image": "ghcr.io/0xpolygon/panoptichain:v8.3.2",
-    "ethstats_server_image": "ghcr.io/0xpolygon/kurtosis-pos-ethstats-server:9da2124",
+    "ethstats_server_image": "ghcr.io/0xpolygon/kurtosis-pos-ethstats:9da2124",
     # sequence store (preconfirmation experiment)
     # Internal package for preconfirmations
     "seqstore_image": "ghcr.io/0xpolygon/sequence-store:v0.1.0",
