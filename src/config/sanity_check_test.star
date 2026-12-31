@@ -234,6 +234,9 @@ def test_check_input_accepts_the_package_defaults(plan):
 # Every image the package ships must carry a tag or a digest. A user may leave
 # the tag off (Docker reads :latest), the package may not, so this is separate
 # from the input-value checks and its failure names the untagged default.
+# Literals inside the vendored service modules are out of scope here
+# (grafana.star's default `image=` parameter, which the caller never uses: it
+# passes constants.IMAGES["grafana_image"]).
 def _default_images():
     images = {}
     for key in constants.IMAGES.keys():
