@@ -4,15 +4,22 @@ sanity_check = import_module("./sanity_check.star")
 
 
 DEV_ARGS = {
+    # L1 chain: ethereum-package (geth and lighthouse, with a beacon chain) or
+    # anvil (a single lightweight node).
     "l1_backend": constants.L1_BACKEND.ethereum_package,
+    # Deploy the L1. When false, dev.l1_rpc_url must point at an existing L1.
     "should_deploy_l1": True,
+    # Deploy the contract suite on both layers. When false, the L2 genesis files
+    # and the contract addresses must be provided instead.
     "should_deploy_matic_contracts": True,
 }
 
 
 ANVIL_ARGS = {
     "image": constants.IMAGES.get("l1_anvil_image"),
+    # Chain id of the L1, kept as a string.
     "network_id": constants.L1_CHAIN_ID,
+    # Seconds between blocks. Anvil also mines a block on each transaction.
     "block_time": 1,
     "slots_in_epoch": 2,  # block_time * slots_in_epoch = total seconds to transition a block from latest to safest
 }
@@ -54,6 +61,7 @@ ETHEREUM_PACKAGE_ARGS = {
     "network_params": {
         "network_id": constants.L1_CHAIN_ID,
         "prefunded_accounts": "",
+        # Seconds per L1 slot, which is also the L1 block time.
         "seconds_per_slot": 1,
         # The "minimal" preset is useful for rapid testing and development.
         # It takes 192 seconds to get to finalized epoch vs 1536 seconds with mainnet defaults.
@@ -76,19 +84,30 @@ ETHEREUM_PACKAGE_ARGS = {
         # Glamsterdam: Gloas (CL) + Amsterdam (EL).
         "gloas_fork_epoch": 0,
     },
+    # Keep the L1 data in persistent volumes, so it survives a service restart.
     "persistent": True,
 }
 
 # Log level and format are not set by default here to allow global log level override.
 POLYGON_POS_PARTICIPANT = {
+    # A validator signs blocks and takes part in consensus; an rpc node only
+    # follows the chain and serves requests.
     "kind": constants.PARTICIPANT_KIND.validator,
     "cl_type": constants.CL_TYPE.heimdall_v2,
     "cl_image": constants.IMAGES.get("l2_cl_heimdall_v2_image"),
+    # Message queue the heimdall bridge of a validator uses.
     "cl_queue_image": constants.IMAGES.get("l2_cl_queue_image"),
+    # Blocks heimdall keeps below the head when it prunes CometBFT blocks. 0
+    # disables the pruning.
     "cl_min_retain_blocks": constants.CL_MIN_RETAIN_BLOCKS,
+    # Force a database compaction after pruning, to give the disk space back.
+    # Only useful together with cl_min_retain_blocks.
     "cl_compact_enabled": constants.CL_COMPACT_ENABLED,
+    # Pruned blocks to accumulate before each compaction.
     "cl_compaction_interval": constants.CL_COMPACTION_INTERVAL,
+    # Time between two background pruning runs, as a Go duration.
     "cl_storage_pruning_interval": constants.CL_STORAGE_PRUNING_INTERVAL,
+    # Prune the transaction indexer too.
     "cl_indexer_pruning_enabled": constants.CL_INDEXER_PRUNING_ENABLED,
     "el_type": constants.EL_TYPE.bor,
     "el_image": constants.IMAGES.get("l2_el_bor_image"),
@@ -96,12 +115,24 @@ POLYGON_POS_PARTICIPANT = {
 }
 
 POLYGON_POS_EL_BOR_PARTICIPANT = {
+    # Produce a witness for each block, so stateless nodes can follow the chain.
     # Off by default on a participant that syncs with witnesses.
     "el_bor_produce_witness": True,
+    # Run as a stateless node: sync blocks with their witnesses instead of
+    # executing them against a full state. Such a node has no transaction pool
+    # and cannot produce blocks, and at least one other validator must produce.
     "el_bor_sync_with_witness": False,
+    # Import the witnesses of a stateless node in parallel. Needs
+    # el_bor_sync_with_witness.
     "el_bor_stateless_parallel_import": False,
+    # Keep the state of every block (gcmode archive and the whole history), for
+    # debug_traceTransaction or eth_call on a past block. Orthogonal to the kind.
     "el_bor_archive_mode": False,
+    # Plug the node into the sequence store (preconfirmation experiment). Needs
+    # a bor image that supports it, and deploys the store.
     "el_bor_use_sequence_store": False,
+    # Compute the state root of a block while the next one executes. Turn it off
+    # on a node meant to cross-check the regular import.
     "el_bor_enable_import_src": True,
     # Block-producer side (validators that produce blocks). Accepts
     # eth_sendRawTransactionPrivate from a relayer.
@@ -135,26 +166,46 @@ POLYGON_POS_PACKAGE_ARGS = {
     "network_params": {
         # Admin account generated using `cast wallet new`.
         # This private key is used to deploy Polygon PoS contracts on both L1 and L2.
+        # It is public: a devnet key, never to be reused.
         "admin_private_key": "0xd40311b5a5ca5eaeb48dfba5403bde4993ece8eccf4190e98e19fcd4754260ea",
         # Validators params.
-        # Mnemonic for generating validator keys.
+        # Mnemonic anvil derives its funded accounts from. The ethereum-package
+        # backend does not use it and only accepts the default. The validator
+        # keys are the package's prefunded accounts, not derived from it.
         "preregistered_validator_keys_mnemonic": "sibling lend brave explain wait orbit mom alcohol disorder message grace sun",
+        # Stake each validator locks in the L1 StakeManager at deploy, in ether.
         "validator_stake_amount_eth": 10000,  # in ether
+        # Heimdall fee balance each validator funds at deploy, in ether.
         "validator_top_up_fee_amount_eth": 2000,  # in ether
         # "cl_environment": constants.CL_ENVIRONMENT.local,
+        # How often the heimdall bridge checks whether a new span is due.
         "cl_span_poll_interval": "5s",
+        # How often the heimdall bridge checks whether a checkpoint is due.
         "cl_checkpoint_poll_interval": "5s",
+        # Age, in blocks, after which misbehaviour evidence expires (CometBFT
+        # genesis). Lower it to prune more aggressively.
         "cl_max_age_num_blocks": 100000,
+        # Target number of EL blocks per checkpoint, a string or an integer.
         "cl_avg_checkpoint_length": "8",
+        # How long a proposed checkpoint waits in the heimdall buffer for its L1
+        # acknowledgement before a new one may replace it (Go duration).
         "cl_checkpoint_buffer_time": "10s",
+        # Seconds between EL blocks.
         "el_block_interval_seconds": 1,
+        # Blocks per sprint: the producer rotates and the state syncs are
+        # committed once per sprint.
         "el_sprint_duration": constants.EL_SPRINT_DURATION,
+        # Blocks per span: the set of block producers is chosen once per span, so
+        # it has to be at least a sprint.
         "el_span_duration": constants.EL_SPAN_DURATION,
         # Mirrors the amoy BP (200M). Mainnet BP is 120M. Sources:
         #   amoy BP:    pos-ops/roles/deploy-amoy-config/amoy/pos-amoy-london-bp-nvme-01/bor/config.toml#L83
         #   mainnet BP: pos-ops/roles/deploy-mainnet-config/mainnet/anonymous-91/bor/config.toml#L65
         "el_gas_limit": 200000000,
-        # Polygon PoS hard fork configurations
+        # Polygon PoS hard fork configurations: the block where each fork
+        # activates, 0 meaning from genesis. The rio block has to match the
+        # rioHeight of the heimdall-v2 image. A fork needs a bor image that
+        # supports it (see the reference for the minimum version).
         "jaipur_fork_block": constants.EL_HARD_FORK_BLOCKS.get("jaipur"),
         "delhi_fork_block": constants.EL_HARD_FORK_BLOCKS.get("delhi"),
         "indore_fork_block": constants.EL_HARD_FORK_BLOCKS.get("indore"),
@@ -180,7 +231,11 @@ POLYGON_POS_PACKAGE_ARGS = {
 SEQUENCE_STORE_ARGS = {
     "image": constants.IMAGES.get("seqstore_image"),
     "redpanda_image": constants.IMAGES.get("seqstore_redpanda_image"),
+    # Message brokers of the store. With more than one, the topic is replicated
+    # on all of them.
     "redpanda_count": 1,
+    # Gateways that stream the preconfirmations to the rpc nodes. With more than
+    # one, an envoy load balancer sits in front of them.
     "gateway_count": 1,
     "envoy_image": constants.IMAGES.get("seqstore_envoy_image"),
 }
@@ -196,6 +251,7 @@ OBSERVABILITY_ARGS = {
 
 ETHSTATS_ARGS = {
     "image": constants.IMAGES.get("ethstats_image"),
+    # Secret the nodes use to authenticate when they report to ethstats.
     "ws_secret": constants.ETHSTATS_WS_SECRET,
 }
 
