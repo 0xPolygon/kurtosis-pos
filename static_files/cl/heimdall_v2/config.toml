@@ -88,7 +88,7 @@ filter_peers = false
 # TCP or UNIX socket address for the RPC server to listen on
 laddr = "tcp://0.0.0.0:{{.rpc_port_number}}"
 
-# Enable the consensus endpoints (default: false). Enabled on validator and rpc nodes.
+# Enable the consensus endpoints (default: false). Enabled on every node.
 enable_consensus_endpoints = "true"
 
 # A list of origins a cross-domain request can be executed from
@@ -255,7 +255,7 @@ send_rate = 5120000
 # Rate at which packets can be received, in bytes/second
 recv_rate = 5120000
 
-# Set true to enable the peer-exchange reactor. Enabled on validator and rpc nodes.
+# Set true to enable the peer-exchange reactor. Enabled on every node.
 pex = true
 
 # Seed mode, in which node constantly crawls the network and looks for
