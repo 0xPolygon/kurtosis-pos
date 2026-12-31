@@ -22,7 +22,7 @@ def launch(
     cl_ws_rpc_urls,
     el_account,
     el_static_nodes,
-    el_validator_rpc_urls,
+    el_private_tx_bp_rpc_urls,
     container_proc_manager_artifact,
     ethstats_params,
 ):
@@ -36,7 +36,7 @@ def launch(
     # When a single URL is passed (the common case), this produces the
     # same string as the pre-multi-Heimdall code path.
     bp_rpc_endpoints = resolve_bp_rpc_endpoints(
-        el_node_name, participant, el_validator_rpc_urls
+        el_node_name, participant, el_private_tx_bp_rpc_urls
     )
     cl_api_url = ",".join(cl_api_urls) if cl_api_urls else ""
     cl_ws_rpc_url = ",".join(cl_ws_rpc_urls) if cl_ws_rpc_urls else ""
@@ -175,12 +175,12 @@ def launch(
 
 # The block producers a relayer forwards private transactions to: the
 # participant's override, otherwise the participants that accept them.
-def resolve_bp_rpc_endpoints(el_node_name, participant, el_validator_rpc_urls):
+def resolve_bp_rpc_endpoints(el_node_name, participant, el_private_tx_bp_rpc_urls):
     if not participant.get("el_bor_enable_private_tx_relay"):
         return []
     endpoints = list(participant.get("el_bor_private_tx_bp_endpoints") or [])
     if len(endpoints) == 0:
-        endpoints = list(el_validator_rpc_urls)
+        endpoints = list(el_private_tx_bp_rpc_urls)
     if len(endpoints) == 0:
         fail(
             "Participant '{}' has el_bor_enable_private_tx_relay enabled but no participant has el_bor_accept_private_tx enabled and no el_bor_private_tx_bp_endpoints override was provided.".format(

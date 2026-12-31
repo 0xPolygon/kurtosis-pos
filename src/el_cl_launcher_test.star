@@ -22,11 +22,11 @@ def test_private_tx_endpoints_list_only_accepting_participants(plan):
         ]
     )
     expect.eq(
-        data.el_validator_rpc_urls,
+        data.el_private_tx_bp_rpc_urls,
         ["http://l2-el-1-bor-heimdall-v2-validator:8545"],
     )
 
 
 def test_private_tx_endpoints_empty_when_no_participant_accepts(plan):
     data = el_cl_launcher._prepare_network_data([_participant("validator", False)])
-    expect.eq(data.el_validator_rpc_urls, [])
+    expect.eq(data.el_private_tx_bp_rpc_urls, [])
