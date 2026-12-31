@@ -475,7 +475,7 @@ def test_parse_rejects_non_list_additional_services(plan):
     )
 
 
-def test_parse_participant_defaults_for_the_prod_alignment(plan):
+def test_parse_participant_defaults_for_the_private_tx_and_witness_inputs(plan):
     parsed_args = input_parser._parse_polygon_pos_args(plan, {"participants": []})
     participant0 = parsed_args["participants"][0]
     expect.eq(participant0["el_bor_enable_import_src"], True)

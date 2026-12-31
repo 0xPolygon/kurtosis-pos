@@ -10,18 +10,14 @@ identity = "{{.node_name}}"
 syncmode = {{ if .sync_with_witness }}"stateless"{{ else }}"full"{{ end }}
 # Blockchain garbage collection mode: "full" or "archive" (default: "full")
 gcmode = {{ if .archive_mode }}"archive"{{ else }}"full"{{ end }}
-# Enables the snapshot-database mode (default: true). Prod keeps it on every
-# node; the devnet used to turn it off for a plain validator/rpc.
+# Enables the snapshot-database mode (default: true). Kept on for validator, rpc and archive nodes.
 snapshot = true
-# Database engine: "leveldb" or "pebble" (default: "leveldb"). Prod runs pebble
-# on every node.
+# Database engine: "leveldb" or "pebble" (default: "leveldb"). Used by validator, rpc and archive nodes.
 "db.engine" = "pebble"
-# State scheme: "hash" or "path" (default: "hash"). Prod runs the path scheme
-# on every node, archive nodes included, so `[history] state = 0` below keeps
-# the whole chain.
+# State scheme: "hash" or "path" (default: "hash"). Used by validator, rpc and archive nodes;
+# `[history] state = 0` below keeps the whole chain on archive nodes.
 "state.scheme" = "path"
-# Use the EVM's switch dispatch (default: false). Prod runs it on its block
-# producers.
+# Use the EVM's switch dispatch (default: false). Enabled on validator, rpc and archive nodes.
 evm-switch-dispatch = true
 # Logging verbosity for the server (5=trace|4=debug|3=info|2=warn|1=error|0=crit) (default: 3)
 verbosity = {{.log_level_to_int}}
@@ -85,8 +81,7 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
 {{- end }}
 
 [witness]
-  # Store the witnesses on disk (default: false). Prod runs it on its block
-  # producers.
+  # Store the witnesses on disk (default: false). Enabled on validator, rpc and archive nodes.
   filestore = true
   # Enable witness API endpoints (by default disabled) (default: false)
   witnessapi = true
@@ -104,7 +99,7 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
 [p2p]
   # Maximum number of network peers (network disabled if set to 0) (default: 50)
   maxpeers = 200
-  # Maximum number of pending connection attempts (default: 50). Prod raises it.
+  # Maximum number of pending connection attempts (default: 50). Raised on validator, rpc and archive nodes.
   maxpendpeers = 300
   # Network binding address (default: 0.0.0.0)
   bind = "0.0.0.0"
@@ -144,7 +139,7 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
   allow-unprotected-txs = true
   # Accept eth_sendRawTransactionPrivate from a relayer (default: false)
   accept-private-tx = {{ .accept_private_tx }}
-  # Accept preconfirmation transactions (default: false). Prod pairs it with accept-private-tx.
+  # Accept preconfirmation transactions (default: false). Set together with accept-private-tx, on the nodes that accept private transactions.
   accept-preconf-tx = {{ .accept_private_tx }}
   # Filename for IPC socket/pipe within the datadir (explicit paths escape it)
   ipcpath = "{{.data_folder_path}}/bor.ipc"
@@ -186,11 +181,11 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
 [log]
   # Format logs with JSON (default: false)
   json = {{.json_log_enabled}}
-  # Log every block import (default: false). Prod runs it on its block producers.
+  # Log every block import (default: false). Enabled on validator, rpc and archive nodes.
   enable-block-tracking = true
 
 # Gas price oracle. ignoreprice is the gas price below which the oracle ignores
-# transactions (bor enforces 25000000000 on every network; set here to mirror prod).
+# transactions (bor enforces 25000000000 on every network; set here explicitly).
 [gpo]
   ignoreprice = "25000000000"
 
