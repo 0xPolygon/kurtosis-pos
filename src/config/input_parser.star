@@ -109,7 +109,7 @@ POLYGON_POS_EL_BOR_PARTICIPANT = {
     # the block producers below.
     "el_bor_enable_private_tx_relay": False,
     # Block producers the relayer forwards to. Empty means the RPC URL of every
-    # participant with el_bor_accept_private_tx.
+    # other participant with el_bor_accept_private_tx.
     "el_bor_private_tx_bp_endpoints": [],
     # Relayer side, requires the private-tx relay. Accepts transactions for
     # preconfirmations and forwards them to the same block producers.
