@@ -1,0 +1,44 @@
+{
+  "validator_counts": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "admin_private_key": "0xd40311b5a5ca5eaeb48dfba5403bde4993ece8eccf4190e98e19fcd4754260ea",
+  "admin_balance_eth": 1000000000,
+  "validator_balance_eth": 10000,
+  "validator_stake_amount_eth": 10000,
+  "validator_top_up_fee_amount_eth": 2000,
+  "l1_chain_id": "3151908",
+  "l1_hardfork": "amsterdam",
+  "cl_chain_id": "heimdall-4927",
+  "validators": [
+    {
+      "address": "0x11111f7eaa946be186bedc72df002ff166ee9045",
+      "public_key": "0x582376316f3c301290487ce63ee946f96afba0afd82bea0e284e003af49d35e4cbf924b407a5c316c9c9e676b59047b18f5cf2615d842488ebacb9baabdd901a"
+    },
+    {
+      "address": "0x22222743b71969b4f3fb87a650ec116548ed740b",
+      "public_key": "0x2616a2f919ca664e629c90f5fefdea08458b5122d9e441f8f7c7bd22212ecfadcc375a96dafc32e6978dca12b87cd4d33cca2cb1e5f0518222ad6cfbc75b5179"
+    },
+    {
+      "address": "0x33333fae0b3a33c88f4b9a1313147fc60f721f67",
+      "public_key": "0x8d79e12e6c9789ac51d09d56287c2f17feb8908e0d9a324a6ab054b2bc6a64b6d826bb6823a46bb24b145a2d5bd83ff98888b95d0ad99d697f0be7e4340fc66b"
+    },
+    {
+      "address": "0x44444baa7e42ed432556acd1e47c546793f9e165",
+      "public_key": "0x2d87ecb4aefc776993cc4129156f7141c15c50bd28bf597e98ecfbd43a9b945921b24e33f8d0fd545f582af1d60abc775baeff66df27f85d15c47939df4e0afc"
+    },
+    {
+      "address": "0x5555583243bbaaddb38713c6c008701cdae73a75",
+      "public_key": "0x7d4da03729b41a65b2d3bfc8a92d1630105a8fb0125e80a7d7e8fc19d9d3959825c2940f9ec559708c7ce6d8f70cf2dabf2bcc1fff3f8ce3079975bc84d326af"
+    },
+    {
+      "address": "0x66666f88bc5720214b941fc9c9d3190093c94b4a",
+      "public_key": "0x4aa82a635dc133c6bb377ecddbc5cd75f91cc2929b9be6917d1ce49d46880415daab8816fea49df0c4ab36006e3ed7105b5aec92509b3b0dcff0d817e5647fe1"
+    }
+  ]
+}

@@ -52,6 +52,9 @@ jobs:
       - name: Test the setup images script
         run: python3 -m unittest discover scripts/setup-images
 
+      - name: Test the L1 predeploy alloc script
+        run: python3 -m unittest discover static_files/contracts/l1/predeploy
+
       - name: Test the version matrix script
         run: |
           pip install -r scripts/version-matrix/requirements.txt

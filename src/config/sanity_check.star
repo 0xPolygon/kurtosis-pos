@@ -116,6 +116,7 @@ INPUT_SCHEMA = {
         "l2_el_genesis_filepath": "str",
         "l2_cl_genesis_filepath": "str",
         "matic_contract_addresses_filepath": "str",
+        "predeploy_l1_contracts": "bool",
     },
     # The ethereum-package validates its own args (its sanity_check rejects an
     # unknown key); kurtosis-pos passes the section through untouched.

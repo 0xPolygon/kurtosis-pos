@@ -1,6 +1,8 @@
 # Tag of the image: its own semver, since it bundles several upstream repos
 # (pos-contracts + pos-portal + spol-contracts) and no single commit SHA fits.
-ARG IMAGE_VERSION="0.0.10"
+ARG IMAGE_VERSION="0.0.11"
+# v1.8.5+ is required to simulate scripts with Amsterdam gas pricing (--hardfork amsterdam).
+ARG FOUNDRY_VERSION="v1.8.5"
 # Node 26.15.1 crashes (SIGILL, then SIGSEGV on a rerun) in npm install in the arm64
 # publish build, which runs under QEMU on GitHub runners; 26.12.1 builds there. Node
 # only runs in this stage and the final image carries none, so this older builder does
@@ -39,8 +41,7 @@ ARG SPOL_CONTRACTS_TAG_OR_COMMIT_SHA="3c4bdf6c"
 ARG POL_TOKEN_BRANCH="main"
 ARG POL_TOKEN_TAG_OR_COMMIT_SHA="5dafabc"
 
-# v1.8.5+ is required to simulate scripts with Amsterdam gas pricing (--hardfork amsterdam).
-ENV FOUNDRY_VERSION="v1.8.5"
+ARG FOUNDRY_VERSION
 # Baked at image-build time. Custom chain IDs are NOT supported — redeploy with a
 # different default here if you genuinely need another L2 chain id.
 ENV EL_CHAIN_ID="4927"
@@ -138,6 +139,57 @@ RUN git clone --branch ${POL_TOKEN_BRANCH} https://github.com/0xPolygon/pol-toke
 COPY static_files/contracts/l1/scripts/deployPolAndMigration.s.sol /opt/pol-token/script/deployPolAndMigration.s.sol
 RUN forge build
 
+# Bake the L1 state of the live L1 deploy chain once per validator count, for the package
+# to predeploy it in the L1 genesis (src/contracts/predeploy.star). The publish build runs
+# arm64 under QEMU, where anvil and forge would be several times slower, and the baked
+# state does not depend on the architecture: these stages run on the build platform, with
+# their own foundry, and read only platform-independent files from the builder.
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS bake
+ARG FOUNDRY_VERSION
+RUN apt-get update \
+  && apt-get install --no-install-recommends --yes bash ca-certificates curl git jq python3 \
+  && rm -rf /var/lib/apt/lists/* \
+  && curl --location --proto "=https" https://foundry.paradigm.xyz --output /tmp/foundry-install.sh \
+  && bash /tmp/foundry-install.sh \
+  && /root/.foundry/bin/foundryup --install ${FOUNDRY_VERSION} \
+  && cp /root/.foundry/bin/* /usr/local/bin \
+  && rm /tmp/foundry-install.sh
+COPY --from=builder /opt/pos-contracts-anvil-pos /opt/pos-contracts-anvil-pos
+COPY --from=builder /opt/pos-contracts-main /opt/pos-contracts-main
+COPY --from=builder /opt/pos-portal /opt/pos-portal
+COPY --from=builder /opt/pol-token /opt/pol-token
+COPY static_files/contracts/l1/deploy-plasma-bridge.sh static_files/contracts/l1/migrate-matic-to-pol-token.sh static_files/contracts/l1/deploy-pos-bridge.sh static_files/contracts/l1/upgrade-validator-share.sh /opt/data/l1/
+COPY static_files/contracts/l1/predeploy /opt/data/l1/predeploy
+
+# One stage per count in validator_counts of static_files/contracts/l1/predeploy/inputs.json,
+# so that BuildKit runs them in parallel: the L1 scripts work in fixed /opt paths, and
+# forge compiles different code from another root. bake-check fails when they disagree.
+FROM bake AS bake-1
+RUN bash /opt/data/l1/predeploy/bake.sh run 1 /opt/predeploy/1
+FROM bake AS bake-2
+RUN bash /opt/data/l1/predeploy/bake.sh run 2 /opt/predeploy/2
+FROM bake AS bake-3
+RUN bash /opt/data/l1/predeploy/bake.sh run 3 /opt/predeploy/3
+FROM bake AS bake-4
+RUN bash /opt/data/l1/predeploy/bake.sh run 4 /opt/predeploy/4
+FROM bake AS bake-5
+RUN bash /opt/data/l1/predeploy/bake.sh run 5 /opt/predeploy/5
+FROM bake AS bake-6
+RUN bash /opt/data/l1/predeploy/bake.sh run 6 /opt/predeploy/6
+# The largest count again, a day later and 1000 blocks further, for the time check.
+FROM bake AS bake-shifted
+RUN bash /opt/data/l1/predeploy/bake.sh run 6 /opt/predeploy-shifted shifted
+
+FROM bake AS bake-check
+COPY --from=bake-1 /opt/predeploy /opt/predeploy
+COPY --from=bake-2 /opt/predeploy /opt/predeploy
+COPY --from=bake-3 /opt/predeploy /opt/predeploy
+COPY --from=bake-4 /opt/predeploy /opt/predeploy
+COPY --from=bake-5 /opt/predeploy /opt/predeploy
+COPY --from=bake-6 /opt/predeploy /opt/predeploy
+COPY --from=bake-shifted /opt/predeploy-shifted /opt/predeploy-shifted
+RUN bash /opt/data/l1/predeploy/bake.sh check /opt/predeploy /opt/predeploy-shifted
+
 FROM debian:bookworm-slim
 LABEL description="Polygon PoS contracts deployment image (pos-contracts + pos-portal + fx-portal + spol-contracts + pol-token)"
 LABEL author="devtools@polygon.technology"
@@ -225,6 +277,9 @@ COPY --from=builder /opt/pol-token/src ./src
 COPY --from=builder /opt/pol-token/script ./script
 COPY --from=builder /opt/pol-token/out ./out
 COPY --from=builder /opt/pol-token/cache ./cache
+
+# L1 state baked per validator count, extracted by the package on the predeploy path.
+COPY --from=bake-check /opt/predeploy /opt/predeploy
 
 # No default workdir — every wrapper script `cd`s into the right repo itself.
 WORKDIR /

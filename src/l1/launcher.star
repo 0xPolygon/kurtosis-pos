@@ -10,6 +10,7 @@ def launch(
     preregistered_validator_keys_mnemonic,
     admin_private_key,
     admin_address,
+    preloaded_contracts_url="",
 ):
     if l1_backend == constants.L1_BACKEND.ethereum_package:
         l1 = ethereum_package.run(
@@ -17,6 +18,7 @@ def launch(
             l1_args,
             preregistered_validator_keys_mnemonic,
             admin_address,
+            preloaded_contracts_url,
         )
         prefunded_accounts_count = len(l1.pre_funded_accounts)
         if prefunded_accounts_count < 13:

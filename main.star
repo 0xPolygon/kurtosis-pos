@@ -9,6 +9,7 @@ hex = import_module("./src/hex/hex.star")
 input_parser = import_module("./src/config/input_parser.star")
 l1_launcher = import_module("./src/l1/launcher.star")
 math = import_module("./src/math/math.star")
+predeploy = import_module("./src/contracts/predeploy.star")
 prefunded_accounts_module = import_module("./src/prefunded_accounts/accounts.star")
 wallet = import_module("./src/wallet/wallet.star")
 
@@ -29,6 +30,34 @@ def run(plan, args):
         plan, l2_network_params.get("admin_private_key")
     )
 
+    # Use the L1 state baked into the contract deployer image when the config matches it.
+    predeployed_l1 = None
+    if dev_args.get("should_deploy_matic_contracts"):
+        selection = predeploy.select(
+            predeploy.load_inputs(),
+            l1_args,
+            polygon_pos_args,
+            dev_args,
+            validator_accounts,
+        )
+        if selection.validator_count == None:
+            plan.print(
+                "Deploying the L1 contracts with the live scripts: {}".format(
+                    selection.reason
+                )
+            )
+        else:
+            plan.print(
+                "Using the L1 contracts baked for {} validators".format(
+                    selection.validator_count
+                )
+            )
+            predeployed_l1 = predeploy.extract(
+                plan,
+                polygon_pos_args.get("setup_images").get("contract_deployer"),
+                selection.validator_count,
+            )
+
     # Deploy a local L1 if needed.
     # Otherwise, use the provided rpc url.
     if dev_args.get("should_deploy_l1"):
@@ -45,7 +74,18 @@ def run(plan, args):
             l2_network_params.get("preregistered_validator_keys_mnemonic"),
             admin_private_key,
             admin_address,
+            predeployed_l1.alloc_url if predeployed_l1 else "",
         )
+        if predeployed_l1:
+            # The genesis generator fetched the alloc when the L1 started.
+            predeploy.remove_alloc_server(plan)
+            predeploy.verify(
+                plan,
+                polygon_pos_args.get("setup_images").get("contract_deployer"),
+                l1_context.rpc_url,
+                admin_address,
+                predeployed_l1,
+            )
 
     else:
         plan.print("Using an external l1")
@@ -73,16 +113,20 @@ def run(plan, args):
         plan.print("Number of validators: {}".format(len(validator_accounts)))
         plan.print(validator_accounts)
 
-        (
-            l1_contract_addresses_artifact,
-            validator_config_artifact,
-        ) = contracts.deploy_l1_contracts(
-            plan,
-            polygon_pos_args,
-            l1_context.rpc_url,
-            admin_private_key,
-            validator_accounts,
-        )
+        if predeployed_l1:
+            l1_contract_addresses_artifact = predeployed_l1.contract_addresses_artifact
+            validator_config_artifact = predeployed_l1.validator_config_artifact
+        else:
+            (
+                l1_contract_addresses_artifact,
+                validator_config_artifact,
+            ) = contracts.deploy_l1_contracts(
+                plan,
+                polygon_pos_args,
+                l1_context.rpc_url,
+                admin_private_key,
+                validator_accounts,
+            )
 
         l2_cl_genesis_artifact = cl_genesis.generate(
             plan,

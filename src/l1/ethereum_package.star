@@ -18,7 +18,13 @@ CREATE2_DEPLOYER_ADDRESS = "0x4e59b44847b379578588920cA78FbF26c0B4956C"
 CREATE2_DEPLOYER_CODE = "0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe03601600081602082378035828234f58015156039578182fd5b8082525050506014600cf3"
 
 
-def run(plan, ethereum_args, preregistered_validator_keys_mnemonic, admin_address):
+def run(
+    plan,
+    ethereum_args,
+    preregistered_validator_keys_mnemonic,
+    admin_address,
+    preloaded_contracts_url="",
+):
     # Sanity check the mnemonic used.
     # TODO: Remove this limitation.
     l2_network_params = input_parser.POLYGON_POS_PACKAGE_ARGS.get("network_params")
@@ -46,6 +52,10 @@ def run(plan, ethereum_args, preregistered_validator_keys_mnemonic, admin_addres
     clean_ethereum_args["network_params"] = l1_network_params | {
         "prefunded_accounts": json.encode(prefunded_accounts)
     }
+    if preloaded_contracts_url != "":
+        clean_ethereum_args["network_params"][
+            "additional_preloaded_contracts"
+        ] = preloaded_contracts_url
 
     # Deploy the ethereum package.
     l1 = import_module(ETHEREUM_PACKAGE).run(plan, clean_ethereum_args)

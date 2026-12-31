@@ -1,0 +1,9 @@
+{
+  "allowed_time_slots": [
+    {
+      "contract": "root.tokens.PolToken",
+      "slot": "0xc",
+      "why": "lastMint: an older value only raises the cap of the next emission mint, and a devnet always starts after the bake"
+    }
+  ]
+}
