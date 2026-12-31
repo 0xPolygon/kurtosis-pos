@@ -1004,6 +1004,13 @@ def _validate_participant(p):
         fail(
             '"el_bor_private_tx_bp_endpoints" is set but "el_bor_enable_private_tx_relay" is false: the endpoints would be ignored.'
         )
+    for key in ["el_bor_accept_private_tx", "el_bor_enable_private_tx_relay"]:
+        if p.get(key) and p.get("el_bor_sync_with_witness"):
+            fail(
+                '"{}" cannot be set with "el_bor_sync_with_witness": a stateless node has no transaction pool.'.format(
+                    key
+                )
+            )
     if p.get("el_bor_enable_preconfs") and not p.get("el_bor_enable_private_tx_relay"):
         fail(
             '"el_bor_enable_preconfs" requires "el_bor_enable_private_tx_relay": preconfirmations are forwarded to the block producers the relay resolves.'

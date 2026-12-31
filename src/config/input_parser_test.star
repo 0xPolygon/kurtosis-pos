@@ -597,6 +597,44 @@ def test_parse_rejects_preconfs_without_the_private_tx_relay(plan):
     )
 
 
+def test_parse_rejects_private_tx_inputs_on_a_stateless_participant(plan):
+    for key in ["el_bor_accept_private_tx", "el_bor_enable_private_tx_relay"]:
+        args = {
+            "polygon_pos_package": {
+                "participants": [
+                    {"kind": "validator", "count": 1},
+                    {
+                        "kind": "rpc",
+                        "count": 1,
+                        "el_bor_sync_with_witness": True,
+                        key: True,
+                    },
+                ],
+            }
+        }
+        expect.fails(
+            lambda: input_parser.input_parser(plan, args),
+            '"{}" cannot be set with "el_bor_sync_with_witness"'.format(key),
+        )
+
+
+def test_parse_accepts_a_relayer_that_also_accepts_private_tx(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+                {
+                    "kind": "rpc",
+                    "count": 1,
+                    "el_bor_enable_private_tx_relay": True,
+                    "el_bor_accept_private_tx": True,
+                },
+            ],
+        }
+    }
+    input_parser.input_parser(plan, args)
+
+
 def test_parse_rejects_private_tx_relay_on_a_validator(plan):
     args = {
         "polygon_pos_package": {
