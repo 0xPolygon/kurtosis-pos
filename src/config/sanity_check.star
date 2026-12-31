@@ -44,7 +44,7 @@ NETWORK_PARAMS_SCHEMA = {
     "cl_span_poll_interval": "str",
     "cl_checkpoint_poll_interval": "str",
     "cl_max_age_num_blocks": "int",
-    "cl_avg_checkpoint_length": "str",
+    "cl_avg_checkpoint_length": "int_str",
     "cl_checkpoint_buffer_time": "str",
     "el_block_interval_seconds": "int",
     "el_sprint_duration": "int",
@@ -117,9 +117,9 @@ INPUT_SCHEMA = {
     "ethereum_package": None,
     "anvil": {
         "image": "str",
-        # ANVIL_ARGS["network_id"] is constants.L1_CHAIN_ID, the quoted string
-        # "3151908", and the predeploy branch compares it as one.
-        "network_id": "str",
+        # A chain id: a positive integer or a string of digits (the default is
+        # the quoted string "3151908").
+        "network_id": "int_str",
         "block_time": "int",
         "slots_in_epoch": "int",
     },
@@ -182,6 +182,7 @@ MAX_BLOCK_INTERVAL_SECONDS = 3600
 MAX_DURATION = 100000
 
 HEX_DIGITS = "0123456789abcdefABCDEF"
+DIGITS = "0123456789"
 # "us" and "µs" are the same Go unit, both accepted.
 DURATION_UNITS = ["ns", "us", "µs", "ms", "s", "m", "h"]
 URL_PREFIXES = ["http://", "https://", "ws://", "wss://"]
@@ -287,8 +288,39 @@ def _check_items(value, allowed, path, problems):
 
 
 def _check_type(value, expected, path, problems):
+    if expected == "int_str":
+        # A chain id or a count that the package renders as a string: accept a
+        # positive integer or a string of digits, nothing else.
+        if _is_positive_int_or_digits(value):
+            return
+        problems.append(
+            "{}: must be a positive integer or a string of digits, got {}.".format(
+                path, repr(value)
+            )
+        )
+        return
     if _type_name(value) != expected:
         problems.append(_type_problem(path, expected, value))
+
+
+def _is_positive_int_or_digits(value):
+    if type(value) == "int":
+        return value >= 1
+    if type(value) == "string":
+        return _is_positive_digits(value)
+    return False
+
+
+def _is_positive_digits(value):
+    if len(value) == 0:
+        return False
+    positive = False
+    for index in range(len(value)):
+        if value[index] not in DIGITS:
+            return False
+        if value[index] != "0":
+            positive = True
+    return positive
 
 
 def _unknown(path, key, allowed_keys):

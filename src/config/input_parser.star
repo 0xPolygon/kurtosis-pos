@@ -229,6 +229,10 @@ def _parse_anvil_args(plan, anvil_args):
     for k, v in ANVIL_ARGS.items():
         anvil_args.setdefault(k, v)
 
+    # The network id is a chain id: keep it a string, as the default is and as
+    # the code that compares it expects, whatever the user typed.
+    anvil_args["network_id"] = str(anvil_args["network_id"])
+
     # Sort the dict and return the result.
     return _sort_dict_by_values(anvil_args)
 

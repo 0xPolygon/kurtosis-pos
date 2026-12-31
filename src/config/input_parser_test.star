@@ -416,6 +416,46 @@ def test_parse_accepts_valid_values(plan):
 # check skips it, so it does not do a substring test on the string. The ".*\z"
 # anchors the match at the end of the error, so a spurious "must be empty" line
 # after it would break the assertion.
+# cl_avg_checkpoint_length and anvil.network_id are numbers: an int and a string
+# of digits both work, anything else is rejected.
+def test_parse_accepts_cl_avg_checkpoint_length_as_int_and_digits(plan):
+    for value in [8, "8"]:
+        input_parser.input_parser(
+            plan,
+            {
+                "polygon_pos_package": {
+                    "network_params": {"cl_avg_checkpoint_length": value}
+                }
+            },
+        )
+
+
+def test_parse_rejects_non_numeric_cl_avg_checkpoint_length(plan):
+    args = {
+        "polygon_pos_package": {"network_params": {"cl_avg_checkpoint_length": "eight"}}
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.network_params.cl_avg_checkpoint_length: must be a positive integer or a string of digits",
+    )
+
+
+def test_parse_accepts_anvil_network_id_as_int_and_digits(plan):
+    for value in [3151908, "3151908"]:
+        input_parser.input_parser(
+            plan,
+            {"dev": {"l1_backend": "anvil"}, "anvil": {"network_id": value}},
+        )
+
+
+def test_parse_rejects_non_numeric_anvil_network_id(plan):
+    args = {"dev": {"l1_backend": "anvil"}, "anvil": {"network_id": "polygon"}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "anvil.network_id: must be a positive integer or a string of digits",
+    )
+
+
 def test_parse_rejects_non_list_additional_services(plan):
     args = {
         "polygon_pos_package": {
