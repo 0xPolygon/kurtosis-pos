@@ -93,28 +93,29 @@ def test_sanity_check_with_status_checker(plan):
     }
 
 
-def test_sanity_check_with_ethstats_server_missing_image(plan):
+def test_sanity_check_with_ethstats_missing_image(plan):
     args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
         "additional_services": [
-            constants.ADDITIONAL_SERVICES.ethstats_server,
+            constants.ADDITIONAL_SERVICES.ethstats,
         ],
-        "ethstats_server_params": {},
+        "ethstats_params": {},
     }
     expect.fails(
         lambda: sanity_check.sanity_check_polygon_args(plan, args),
-        '`ethstats_server_params` must include the "image" field when the status checker is deployed',
+        '`ethstats_params` must include the "image" field when ethstats is deployed',
     )
 
 
-def test_sanity_check_with_ethstats_server(plan):
+def test_sanity_check_with_ethstats(plan):
     args = input_parser.POLYGON_POS_PACKAGE_ARGS | {
         "additional_services": [
-            constants.ADDITIONAL_SERVICES.ethstats_server,
+            constants.ADDITIONAL_SERVICES.ethstats,
         ],
-        "ethstats_server_params": {
-            "image": constants.IMAGES.get("ethstats_server_image"),
+        "ethstats_params": {
+            "image": constants.IMAGES.get("ethstats_image"),
         },
     }
+    sanity_check.sanity_check_polygon_args(plan, args)
 
 
 def test_sanity_check_with_nginx_missing_image(plan):

@@ -11,7 +11,7 @@ def test_parse_additional_services(plan):
         "additional_services": [
             constants.ADDITIONAL_SERVICES.blockscout,
             constants.ADDITIONAL_SERVICES.bridge_spammer,
-            constants.ADDITIONAL_SERVICES.ethstats_server,
+            constants.ADDITIONAL_SERVICES.ethstats,
             constants.ADDITIONAL_SERVICES.nginx,
             constants.ADDITIONAL_SERVICES.observability,
             constants.ADDITIONAL_SERVICES.pos_gateway,
@@ -58,3 +58,27 @@ def test_parse_polygon_pos_args_without_log_params(plan):
     expect.eq(participant0["el_log_format"], "text")
     expect.eq(participant0["cl_log_level"], "info")
     expect.eq(participant0["cl_log_format"], "text")
+
+
+# ethstats_server and ethstats_server_params were renamed in v1.6.0: an old
+# config gets the new name. Checked through input_parser, the path a config
+# takes, since parsing drops unknown keys before the sanity check.
+def test_parse_rejects_renamed_ethstats_server(plan):
+    args = {"polygon_pos_package": {"additional_services": ["ethstats_server"]}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "`ethstats_server` was renamed `ethstats`",
+    )
+
+
+def test_parse_rejects_renamed_ethstats_server_params(plan):
+    args = {
+        "polygon_pos_package": {
+            "additional_services": ["ethstats"],
+            "ethstats_server_params": {"image": "example/ethstats:abc"},
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "`ethstats_server_params` was renamed `ethstats_params`",
+    )

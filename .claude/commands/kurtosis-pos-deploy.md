@@ -70,7 +70,7 @@ polygon_pos_package:
     - bridge_spammer              # L1→L2 bridge load generator
     - tx_spammer                  # L2 transaction load generator (uses polycli loadtest)
     - status_checker              # network health monitor
-    - ethstats_server             # ethstats dashboard
+    - ethstats             # ethstats dashboard
     # blockscout is defined in constants but not yet available as a working service
 ```
 
