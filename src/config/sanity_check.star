@@ -8,7 +8,7 @@ prefunded_accounts_module = import_module("../prefunded_accounts/accounts.star")
 # list whose entries are checked against schema; ["items", [names]] is a list
 # whose entries must be one of names; None delegates the subtree to the package
 # that owns it (ethereum_package is validated by the pinned upstream). Leaf
-# types are "bool", "int" and "str".
+# types are "bool", "int", "str" and "list_str" (a list of non-empty strings).
 
 PARTICIPANT_SCHEMA = {
     "kind": "str",
@@ -32,6 +32,11 @@ PARTICIPANT_SCHEMA = {
     "el_bor_archive_mode": "bool",
     "el_bor_use_sequence_store": "bool",
     "el_bor_enable_import_src": "bool",
+    "el_bor_accept_private_tx": "bool",
+    "el_bor_enable_private_tx_relay": "bool",
+    "el_bor_private_tx_bp_endpoints": "list_str",
+    "el_bor_enable_preconfs": "bool",
+    "el_bor_disable_pending_block": "bool",
     "count": "int",
 }
 
@@ -291,6 +296,19 @@ def _check_items(value, allowed, path, problems):
 
 
 def _check_type(value, expected, path, problems):
+    if expected == "list_str":
+        if type(value) != "list":
+            problems.append(_type_problem(path, "list", value))
+            return
+        for index in range(len(value)):
+            item = value[index]
+            if type(item) != "string" or len(item) == 0:
+                problems.append(
+                    "{}[{}]: must be a non-empty string, got {}.".format(
+                        path, index, repr(item)
+                    )
+                )
+        return
     if expected == "int_str":
         # A chain id or a count that the package renders as a string: accept a
         # positive integer or a string of digits, nothing else.
@@ -526,6 +544,14 @@ def _check_participant_values(participant, path, problems):
     for key in PARTICIPANT_IMAGE_KEYS:
         if key in participant:
             _check_image(problems, path + "." + key, participant[key])
+    endpoints = participant.get("el_bor_private_tx_bp_endpoints")
+    if type(endpoints) == "list":
+        for index in range(len(endpoints)):
+            _check_url(
+                problems,
+                "{}.el_bor_private_tx_bp_endpoints[{}]".format(path, index),
+                endpoints[index],
+            )
     if "cl_storage_pruning_interval" in participant:
         _check_duration(
             problems,
@@ -789,6 +815,7 @@ def sanity_check_polygon_args(plan, input_args):
     _validate_participants_have_producing_validator(participants)
     for p in participants:
         _validate_participant(p)
+    _validate_relayers_follow_producers(participants)
 
     setup_images = input_args.get("setup_images")
     validator_config_generator_image = setup_images.get("validator_config_generator")
@@ -910,6 +937,26 @@ def _validate_participants_have_producing_validator(participants):
     )
 
 
+def _validate_relayers_follow_producers(participants):
+    # Bor's relay dials its endpoints once, at boot, and drops the ones that do
+    # not answer for good: participants launch in list order, so a relayer must
+    # come after every participant that accepts private transactions. An
+    # explicit endpoint override is the operator's to order.
+    for index in range(len(participants)):
+        p = participants[index]
+        if not p.get("el_bor_enable_private_tx_relay"):
+            continue
+        if p.get("el_bor_private_tx_bp_endpoints"):
+            continue
+        for later in participants[index + 1 :]:
+            if later.get("el_bor_accept_private_tx"):
+                fail(
+                    'Participant {} sets "el_bor_enable_private_tx_relay" but a participant that sets "el_bor_accept_private_tx" is listed after it: the relayer would start before its block producers and drop them for good. List the relayer last.'.format(
+                        index + 1
+                    )
+                )
+
+
 def _validate_participants_count(participants):
     participants_count = math.sum([p.get("count") for p in participants])
     if participants_count >= len(prefunded_accounts_module.PREFUNDED_ACCOUNTS):
@@ -951,6 +998,39 @@ def _validate_participant(p):
             fail(
                 'The "el_bor_stateless_parallel_import" parameter can only be enabled when "el_bor_sync_with_witness" is set to true.'
             )
+
+    if p.get("el_bor_private_tx_bp_endpoints") and not p.get(
+        "el_bor_enable_private_tx_relay"
+    ):
+        fail(
+            '"el_bor_private_tx_bp_endpoints" is set but "el_bor_enable_private_tx_relay" is false: the endpoints would be ignored.'
+        )
+    is_block_producer = p.get(
+        "kind"
+    ) == constants.PARTICIPANT_KIND.validator and not p.get("el_bor_sync_with_witness")
+    if p.get("el_bor_accept_private_tx") and not is_block_producer:
+        fail(
+            '"el_bor_accept_private_tx" only applies to block producers (a validator without "el_bor_sync_with_witness"): a relayer takes users\' private transactions without it, and any other node would never mine them.'
+        )
+    if p.get("el_bor_enable_private_tx_relay") and p.get("el_bor_sync_with_witness"):
+        fail(
+            '"el_bor_enable_private_tx_relay" cannot be set with "el_bor_sync_with_witness": a stateless node has no transaction pool.'
+        )
+    if p.get("el_bor_disable_pending_block") and is_block_producer:
+        fail(
+            '"el_bor_disable_pending_block" has no effect on a block producer (a validator without "el_bor_sync_with_witness"): bor only applies it to nodes that do not produce blocks.'
+        )
+    if p.get("el_bor_enable_preconfs") and not p.get("el_bor_enable_private_tx_relay"):
+        fail(
+            '"el_bor_enable_preconfs" requires "el_bor_enable_private_tx_relay": preconfirmations are forwarded to the block producers the relay resolves.'
+        )
+    if (
+        p.get("el_bor_enable_private_tx_relay")
+        and p.get("kind") != constants.PARTICIPANT_KIND.rpc
+    ):
+        fail(
+            '"el_bor_enable_private_tx_relay" is only valid on rpc participants: the relayer is a separate role from the block producer.'
+        )
 
 
 def _validate_validator_config_generator_image(plan, image, heimdall_v2_image):

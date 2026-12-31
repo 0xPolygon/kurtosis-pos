@@ -10,8 +10,15 @@ identity = "{{.node_name}}"
 syncmode = {{ if .sync_with_witness }}"stateless"{{ else }}"full"{{ end }}
 # Blockchain garbage collection mode: "full" or "archive" (default: "full")
 gcmode = {{ if .archive_mode }}"archive"{{ else }}"full"{{ end }}
-# Enables the snapshot-database mode (default: true)
-snapshot = {{ or .archive_mode .produce_witness .sync_with_witness }}
+# Enables the snapshot-database mode (default: true). Kept on for every node.
+snapshot = true
+# Database engine: "leveldb" or "pebble" (default: "leveldb"). Used by every node.
+"db.engine" = "pebble"
+# State scheme: "hash" or "path" (default: "hash"). Used by every node;
+# `[history] state = 0` below keeps the whole chain on archive nodes.
+"state.scheme" = "path"
+# Use the EVM's switch dispatch (default: false). Set on every node.
+evm-switch-dispatch = true
 # Logging verbosity for the server (5=trace|4=debug|3=info|2=warn|1=error|0=crit) (default: 3)
 verbosity = {{.log_level_to_int}}
 # Enables bor log retrieval (default: false)
@@ -62,9 +69,20 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
   baseFeeBuffer = 0
   targetGasMinPercentage = 50
   targetGasMaxPercentage = 80
+  # Disable the pending block loop (default: false). Bor ignores it on a block
+  # producer; elsewhere the `pending` block becomes unavailable.
+  disable-pending-block = {{ .disable_pending_block }}
+{{- else if .disable_pending_block }}
+
+[miner]
+  # Disable the pending block loop (default: false). The `pending` block is
+  # unavailable on a node that does not produce blocks.
+  disable-pending-block = true
 {{- end }}
 
 [witness]
+  # Store the witnesses on disk (default: false). Set on every node.
+  filestore = true
   # Enable witness API endpoints (by default disabled) (default: false)
   witnessapi = true
   # Minimum necessary distance between local header and chain tip to trigger fast forward (default: 6400)
@@ -81,6 +99,8 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
 [p2p]
   # Maximum number of network peers (network disabled if set to 0) (default: 50)
   maxpeers = 200
+  # Maximum number of pending connection attempts (default: 50). Raised on every node.
+  maxpendpeers = 300
   # Network binding address (default: 0.0.0.0)
   bind = "0.0.0.0"
   # Network listening port (default: 30303)
@@ -117,6 +137,10 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
   # tooling sometimes broadcasts pre-EIP-155 raw txs (e.g. EIP-2470 deployer
   # bootstrap); enabling this matches Anvil's permissive default. (default: false)
   allow-unprotected-txs = true
+  # Accept eth_sendRawTransactionPrivate from a relayer (default: false)
+  accept-private-tx = {{ .accept_private_tx }}
+  # Accept preconfirmation transactions (default: false). Set together with accept-private-tx, on the nodes that accept private transactions.
+  accept-preconf-tx = {{ .accept_private_tx }}
   # Filename for IPC socket/pipe within the datadir (explicit paths escape it)
   ipcpath = "{{.data_folder_path}}/bor.ipc"
   [jsonrpc.http]
@@ -157,6 +181,13 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
 [log]
   # Format logs with JSON (default: false)
   json = {{.json_log_enabled}}
+  # Log every block import (default: false). Set on every node.
+  enable-block-tracking = true
+
+# Gas price oracle. ignoreprice is the gas price below which the oracle ignores
+# transactions (bor enforces 25000000000 on every network; set here explicitly).
+[gpo]
+  ignoreprice = "25000000000"
 
 [telemetry]
   # Enable metrics collection and reporting (default: false)
@@ -246,6 +277,16 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
   # Max transactions to rebroadcast per cycle to limit bandwidth usage (min: 1)
   rebroadcast-batch-size = 200
 
+{{- if .enable_private_tx_relay }}
+
+[relay]
+  # Forward private transactions to the block producers below, without gossiping them (default: false)
+  enable-private-tx = true
+  # Accept transactions for preconfirmations (default: false)
+  enable-preconfs = {{ .enable_preconfs }}
+  # RPC endpoints of the block producers to submit transactions to
+  bp-rpc-endpoints = {{ .bp_rpc_endpoints }}
+{{- end }}
 {{- if .use_sequence_store }}
 {{/* Sequence-store preconfirmations (publisher v2): validators publish the
      block lifecycle to the store ingress, RPC nodes follow the gateway

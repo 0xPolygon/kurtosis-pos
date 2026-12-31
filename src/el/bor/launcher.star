@@ -22,6 +22,7 @@ def launch(
     cl_ws_rpc_urls,
     el_account,
     el_static_nodes,
+    el_private_tx_bp_rpc_urls,
     container_proc_manager_artifact,
     ethstats_params,
 ):
@@ -34,6 +35,9 @@ def launch(
     # accepts the list and MultiHeimdallClient cascades on failure.
     # When a single URL is passed (the common case), this produces the
     # same string as the pre-multi-Heimdall code path.
+    bp_rpc_endpoints = resolve_bp_rpc_endpoints(
+        el_node_name, participant, el_private_tx_bp_rpc_urls
+    )
     cl_api_url = ",".join(cl_api_urls) if cl_api_urls else ""
     cl_ws_rpc_url = ",".join(cl_ws_rpc_urls) if cl_ws_rpc_urls else ""
 
@@ -64,6 +68,15 @@ def launch(
                     ),
                     "archive_mode": participant.get("el_bor_archive_mode"),
                     "enable_import_src": participant.get("el_bor_enable_import_src"),
+                    "accept_private_tx": participant.get("el_bor_accept_private_tx"),
+                    "enable_private_tx_relay": participant.get(
+                        "el_bor_enable_private_tx_relay"
+                    ),
+                    "enable_preconfs": participant.get("el_bor_enable_preconfs"),
+                    "disable_pending_block": participant.get(
+                        "el_bor_disable_pending_block"
+                    ),
+                    "bp_rpc_endpoints": str(bp_rpc_endpoints),
                     # network params
                     "static_nodes": str(el_static_nodes),
                     "el_gas_limit": network_params.get("el_gas_limit"),
@@ -158,6 +171,23 @@ def launch(
             max_memory=shared.MAX_MEM,
         ),
     )
+
+
+# The block producers a relayer forwards private transactions to: the
+# participant's override, otherwise the block producers that accept them.
+def resolve_bp_rpc_endpoints(el_node_name, participant, el_private_tx_bp_rpc_urls):
+    if not participant.get("el_bor_enable_private_tx_relay"):
+        return []
+    endpoints = list(participant.get("el_bor_private_tx_bp_endpoints") or [])
+    if len(endpoints) == 0:
+        endpoints = list(el_private_tx_bp_rpc_urls)
+    if len(endpoints) == 0:
+        fail(
+            "Participant '{}' has el_bor_enable_private_tx_relay enabled but no participant has el_bor_accept_private_tx enabled and no el_bor_private_tx_bp_endpoints override was provided.".format(
+                el_node_name
+            )
+        )
+    return endpoints
 
 
 # Bor log level must be specified using an integer instead of a string.
