@@ -1004,13 +1004,21 @@ def _validate_participant(p):
         fail(
             '"el_bor_private_tx_bp_endpoints" is set but "el_bor_enable_private_tx_relay" is false: the endpoints would be ignored.'
         )
-    for key in ["el_bor_accept_private_tx", "el_bor_enable_private_tx_relay"]:
-        if p.get(key) and p.get("el_bor_sync_with_witness"):
-            fail(
-                '"{}" cannot be set with "el_bor_sync_with_witness": a stateless node has no transaction pool.'.format(
-                    key
-                )
-            )
+    is_block_producer = p.get(
+        "kind"
+    ) == constants.PARTICIPANT_KIND.validator and not p.get("el_bor_sync_with_witness")
+    if p.get("el_bor_accept_private_tx") and not is_block_producer:
+        fail(
+            '"el_bor_accept_private_tx" only applies to block producers (a validator without "el_bor_sync_with_witness"): a relayer takes users\' private transactions without it, and any other node would never mine them.'
+        )
+    if p.get("el_bor_enable_private_tx_relay") and p.get("el_bor_sync_with_witness"):
+        fail(
+            '"el_bor_enable_private_tx_relay" cannot be set with "el_bor_sync_with_witness": a stateless node has no transaction pool.'
+        )
+    if p.get("el_bor_disable_pending_block") and is_block_producer:
+        fail(
+            '"el_bor_disable_pending_block" has no effect on a block producer (a validator without "el_bor_sync_with_witness"): bor only applies it to nodes that do not produce blocks.'
+        )
     if p.get("el_bor_enable_preconfs") and not p.get("el_bor_enable_private_tx_relay"):
         fail(
             '"el_bor_enable_preconfs" requires "el_bor_enable_private_tx_relay": preconfirmations are forwarded to the block producers the relay resolves.'

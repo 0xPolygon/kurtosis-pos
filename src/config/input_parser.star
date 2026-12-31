@@ -103,19 +103,20 @@ POLYGON_POS_EL_BOR_PARTICIPANT = {
     "el_bor_archive_mode": False,
     "el_bor_use_sequence_store": False,
     "el_bor_enable_import_src": True,
-    # Block-producer side. Accepts eth_sendRawTransactionPrivate from a relayer.
+    # Block-producer side (validators that produce blocks). Accepts
+    # eth_sendRawTransactionPrivate from a relayer.
     "el_bor_accept_private_tx": False,
     # Relayer side (rpc participants only). Forwards the private transactions to
     # the block producers below.
     "el_bor_enable_private_tx_relay": False,
     # Block producers the relayer forwards to. Empty means the RPC URL of every
-    # other participant with el_bor_accept_private_tx.
+    # block producer with el_bor_accept_private_tx.
     "el_bor_private_tx_bp_endpoints": [],
     # Relayer side, requires the private-tx relay. Accepts transactions for
     # preconfirmations and forwards them to the same block producers.
     "el_bor_enable_preconfs": False,
-    # The `pending` block is unavailable on a non block producer (bor ignores it
-    # on a block producer).
+    # The `pending` block is unavailable. Only for nodes that do not produce
+    # blocks (rpc or stateless), since bor ignores it on a block producer.
     "el_bor_disable_pending_block": False,
 }
 

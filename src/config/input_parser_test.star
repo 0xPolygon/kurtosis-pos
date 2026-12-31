@@ -597,28 +597,7 @@ def test_parse_rejects_preconfs_without_the_private_tx_relay(plan):
     )
 
 
-def test_parse_rejects_private_tx_inputs_on_a_stateless_participant(plan):
-    for key in ["el_bor_accept_private_tx", "el_bor_enable_private_tx_relay"]:
-        args = {
-            "polygon_pos_package": {
-                "participants": [
-                    {"kind": "validator", "count": 1},
-                    {
-                        "kind": "rpc",
-                        "count": 1,
-                        "el_bor_sync_with_witness": True,
-                        key: True,
-                    },
-                ],
-            }
-        }
-        expect.fails(
-            lambda: input_parser.input_parser(plan, args),
-            '"{}" cannot be set with "el_bor_sync_with_witness"'.format(key),
-        )
-
-
-def test_parse_accepts_a_relayer_that_also_accepts_private_tx(plan):
+def test_parse_rejects_private_tx_relay_on_a_stateless_participant(plan):
     args = {
         "polygon_pos_package": {
             "participants": [
@@ -626,8 +605,67 @@ def test_parse_accepts_a_relayer_that_also_accepts_private_tx(plan):
                 {
                     "kind": "rpc",
                     "count": 1,
+                    "el_bor_sync_with_witness": True,
                     "el_bor_enable_private_tx_relay": True,
-                    "el_bor_accept_private_tx": True,
+                },
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_enable_private_tx_relay" cannot be set with "el_bor_sync_with_witness"',
+    )
+
+
+def test_parse_rejects_accept_private_tx_off_a_block_producer(plan):
+    for participant in [
+        {"kind": "rpc", "count": 1},
+        {"kind": "validator", "count": 1, "el_bor_sync_with_witness": True},
+        {
+            "kind": "rpc",
+            "count": 1,
+            "el_bor_enable_private_tx_relay": True,
+        },
+    ]:
+        args = {
+            "polygon_pos_package": {
+                "participants": [
+                    {"kind": "validator", "count": 1},
+                    participant | {"el_bor_accept_private_tx": True},
+                ],
+            }
+        }
+        expect.fails(
+            lambda: input_parser.input_parser(plan, args),
+            '"el_bor_accept_private_tx" only applies to block producers',
+        )
+
+
+def test_parse_rejects_disable_pending_block_on_a_block_producer(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_disable_pending_block": True},
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_disable_pending_block" has no effect on a block producer',
+    )
+
+
+def test_parse_accepts_disable_pending_block_off_a_block_producer(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1},
+                {"kind": "rpc", "count": 1, "el_bor_disable_pending_block": True},
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_sync_with_witness": True,
+                    "el_bor_disable_pending_block": True,
                 },
             ],
         }

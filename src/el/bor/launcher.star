@@ -174,18 +174,16 @@ def launch(
 
 
 # The block producers a relayer forwards private transactions to: the
-# participant's override, otherwise the other participants that accept them (a
-# relayer that accepts private transactions does not forward to itself).
+# participant's override, otherwise the block producers that accept them.
 def resolve_bp_rpc_endpoints(el_node_name, participant, el_private_tx_bp_rpc_urls):
     if not participant.get("el_bor_enable_private_tx_relay"):
         return []
     endpoints = list(participant.get("el_bor_private_tx_bp_endpoints") or [])
     if len(endpoints) == 0:
-        own_url = "http://{}:{}".format(el_node_name, shared.RPC_PORT_NUMBER)
-        endpoints = [u for u in el_private_tx_bp_rpc_urls if u != own_url]
+        endpoints = list(el_private_tx_bp_rpc_urls)
     if len(endpoints) == 0:
         fail(
-            "Participant '{}' has el_bor_enable_private_tx_relay enabled but no other participant has el_bor_accept_private_tx enabled and no el_bor_private_tx_bp_endpoints override was provided.".format(
+            "Participant '{}' has el_bor_enable_private_tx_relay enabled but no participant has el_bor_accept_private_tx enabled and no el_bor_private_tx_bp_endpoints override was provided.".format(
                 el_node_name
             )
         )
