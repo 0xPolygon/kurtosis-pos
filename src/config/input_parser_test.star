@@ -410,3 +410,20 @@ def test_parse_accepts_valid_values(plan):
         },
     }
     input_parser.input_parser(plan, args)
+
+
+# A non-list additional_services must yield only the type error: the service
+# check skips it, so it does not do a substring test on the string. The ".*\z"
+# anchors the match at the end of the error, so a spurious "must be empty" line
+# after it would break the assertion.
+def test_parse_rejects_non_list_additional_services(plan):
+    args = {
+        "polygon_pos_package": {
+            "additional_services": "ethstats",
+            "nginx_params": {"image": "nginx:alpine"},
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.additional_services: expected list, got str.*\\z",
+    )

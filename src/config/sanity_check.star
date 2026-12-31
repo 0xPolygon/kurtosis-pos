@@ -362,6 +362,10 @@ def _check_params_without_service(input_args, problems):
     if type(polygon_pos_args) != "dict":
         return
     additional_services = polygon_pos_args.get("additional_services") or []
+    # A non-list is already reported by the type check; a substring test on a
+    # string would misreport which services are deployed.
+    if type(additional_services) != "list":
+        return
     for key in ADDITIONAL_SERVICE_PARAMS.keys():
         service = ADDITIONAL_SERVICE_PARAMS[key]
         if polygon_pos_args.get(key) and service not in additional_services:
