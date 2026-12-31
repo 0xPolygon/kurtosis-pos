@@ -73,6 +73,15 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
   baseFeeBuffer = 0
   targetGasMinPercentage = 50
   targetGasMaxPercentage = 80
+  # Disable the pending block loop (default: false). Bor ignores it on a block
+  # producer; elsewhere the `pending` block becomes unavailable.
+  disable-pending-block = {{ .disable_pending_block }}
+{{- else if .disable_pending_block }}
+
+[miner]
+  # Disable the pending block loop (default: false). The `pending` block is
+  # unavailable on a node that does not produce blocks.
+  disable-pending-block = true
 {{- end }}
 
 [witness]
@@ -133,6 +142,8 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
   # tooling sometimes broadcasts pre-EIP-155 raw txs (e.g. EIP-2470 deployer
   # bootstrap); enabling this matches Anvil's permissive default. (default: false)
   allow-unprotected-txs = true
+  # Accept eth_sendRawTransactionPrivate from a relayer (default: false)
+  accept-private-tx = {{ .accept_private_tx }}
   # Filename for IPC socket/pipe within the datadir (explicit paths escape it)
   ipcpath = "{{.data_folder_path}}/bor.ipc"
   [jsonrpc.http]
@@ -269,6 +280,16 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
   # Max transactions to rebroadcast per cycle to limit bandwidth usage (min: 1)
   rebroadcast-batch-size = 200
 
+{{- if or .enable_private_tx_relay .enable_preconfs }}
+
+[relay]
+  # Forward private transactions to the block producers below, without gossiping them (default: false)
+  enable-private-tx = {{ .enable_private_tx_relay }}
+  # Accept transactions for preconfirmations (default: false)
+  enable-preconfs = {{ .enable_preconfs }}
+  # RPC endpoints of the block producers to submit transactions to
+  bp-rpc-endpoints = {{ .bp_rpc_endpoints }}
+{{- end }}
 {{- if .use_sequence_store }}
 {{/* Sequence-store preconfirmations (publisher v2): validators publish the
      block lifecycle to the store ingress, RPC nodes follow the gateway

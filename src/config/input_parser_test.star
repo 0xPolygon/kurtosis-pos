@@ -473,3 +473,128 @@ def test_parse_rejects_non_list_additional_services(plan):
         lambda: input_parser.input_parser(plan, args),
         "polygon_pos_package.additional_services: expected list, got str.*\\z",
     )
+
+
+def test_parse_participant_defaults_for_the_prod_alignment(plan):
+    parsed_args = input_parser._parse_polygon_pos_args(plan, {"participants": []})
+    participant0 = parsed_args["participants"][0]
+    expect.eq(participant0["el_bor_enable_import_src"], True)
+    expect.eq(participant0["el_bor_produce_witness"], True)
+    expect.eq(participant0["el_bor_accept_private_tx"], False)
+    expect.eq(participant0["el_bor_enable_private_tx_relay"], False)
+    expect.eq(participant0["el_bor_private_tx_bp_endpoints"], [])
+    expect.eq(participant0["el_bor_enable_preconfs"], False)
+    expect.eq(participant0["el_bor_disable_pending_block"], False)
+
+
+def test_parse_accepts_private_tx_and_preconf_inputs(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+                {
+                    "kind": "rpc",
+                    "count": 1,
+                    "el_bor_enable_private_tx_relay": True,
+                    "el_bor_private_tx_bp_endpoints": ["http://bp:8545"],
+                    "el_bor_enable_preconfs": True,
+                    "el_bor_disable_pending_block": True,
+                },
+            ],
+        }
+    }
+    input_parser.input_parser(plan, args)
+
+
+def test_parse_rejects_wrong_type_for_bp_endpoints(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_private_tx_bp_endpoints": "http://bp:8545",
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.participants\\[0\\].el_bor_private_tx_bp_endpoints",
+    )
+
+
+def test_parse_rejects_empty_or_non_string_bp_endpoint_item(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_private_tx_bp_endpoints": ["http://bp:8545", "", 3],
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "el_bor_private_tx_bp_endpoints\\[1\\]: must be a non-empty string",
+    )
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "el_bor_private_tx_bp_endpoints\\[2\\]: must be a non-empty string",
+    )
+
+
+def test_parse_rejects_bp_endpoint_that_is_not_a_url(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_private_tx_bp_endpoints": ["bp:8545"],
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "el_bor_private_tx_bp_endpoints\\[0\\]: must be an http",
+    )
+
+
+def test_parse_rejects_bp_endpoints_without_relay(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_private_tx_bp_endpoints": ["http://bp:8545"],
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_private_tx_bp_endpoints" is set but "el_bor_enable_private_tx_relay" is false',
+    )
+
+
+def test_parse_rejects_private_tx_relay_on_a_validator(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_enable_private_tx_relay": True,
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_enable_private_tx_relay" is only valid on rpc participants',
+    )

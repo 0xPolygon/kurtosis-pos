@@ -20,6 +20,7 @@ def launch(
     cl_ws_rpc_urls,
     el_account,
     el_static_nodes,
+    el_validator_rpc_urls,
     container_proc_manager_artifact,
     ethstats_params,
 ):
@@ -47,6 +48,7 @@ def launch(
         cl_ws_rpc_urls,
         el_account,
         el_static_nodes,
+        el_validator_rpc_urls,
         container_proc_manager_artifact,
         ethstats_params,
     )
