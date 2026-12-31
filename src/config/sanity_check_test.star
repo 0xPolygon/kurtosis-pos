@@ -138,7 +138,7 @@ def test_sanity_check_with_nginx_params_but_nginx_not_deployed(plan):
         },
     }
     expect.fails(
-        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        lambda: input_parser.input_parser(plan, {"polygon_pos_package": args}),
         "`nginx_params` must be empty when nginx is not deployed.",
     )
 
@@ -163,6 +163,61 @@ def test_sanity_check_with_pos_gateway_params_but_pos_gateway_not_deployed(plan)
         },
     }
     expect.fails(
-        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        lambda: input_parser.input_parser(plan, {"polygon_pos_package": args}),
         "`pos_gateway_params` must be empty when pos_gateway is not deployed.",
+    )
+
+
+# check_input must accept every default the package ships. A schema that drifts
+# from a default would reject the package's own args (and every config that
+# copies them), so this pins the two together.
+def test_check_input_accepts_the_package_defaults(plan):
+    sanity_check.check_input(
+        {
+            "dev": input_parser.DEV_ARGS,
+            "anvil": input_parser.ANVIL_ARGS,
+            "polygon_pos_package": input_parser.POLYGON_POS_PACKAGE_ARGS,
+        }
+    )
+
+    service_params = [
+        (
+            constants.ADDITIONAL_SERVICES.status_checker,
+            "status_checker_params",
+            input_parser.STATUS_CHECKER_ARGS,
+        ),
+        (
+            constants.ADDITIONAL_SERVICES.ethstats,
+            "ethstats_params",
+            input_parser.ETHSTATS_ARGS,
+        ),
+        (
+            constants.ADDITIONAL_SERVICES.observability,
+            "observability_params",
+            input_parser.OBSERVABILITY_ARGS,
+        ),
+        (
+            constants.ADDITIONAL_SERVICES.nginx,
+            "nginx_params",
+            input_parser.NGINX_ARGS,
+        ),
+        (
+            constants.ADDITIONAL_SERVICES.pos_gateway,
+            "pos_gateway_params",
+            input_parser.POS_GATEWAY_ARGS,
+        ),
+    ]
+    for service, key, params in service_params:
+        sanity_check.check_input(
+            {"polygon_pos_package": {"additional_services": [service], key: params}}
+        )
+
+    # The sequence store is deployed by a participant, not additional_services.
+    sanity_check.check_input(
+        {
+            "polygon_pos_package": {
+                "participants": [{"el_bor_use_sequence_store": True}],
+                "sequence_store_params": input_parser.SEQUENCE_STORE_ARGS,
+            }
+        }
     )

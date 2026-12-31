@@ -8,16 +8,18 @@ def test_parse_empty_args(plan):
 
 def test_parse_additional_services(plan):
     args = {
-        "additional_services": [
-            constants.ADDITIONAL_SERVICES.blockscout,
-            constants.ADDITIONAL_SERVICES.bridge_spammer,
-            constants.ADDITIONAL_SERVICES.ethstats,
-            constants.ADDITIONAL_SERVICES.nginx,
-            constants.ADDITIONAL_SERVICES.observability,
-            constants.ADDITIONAL_SERVICES.pos_gateway,
-            constants.ADDITIONAL_SERVICES.status_checker,
-            constants.ADDITIONAL_SERVICES.tx_spammer,
-        ]
+        "polygon_pos_package": {
+            "additional_services": [
+                constants.ADDITIONAL_SERVICES.blockscout,
+                constants.ADDITIONAL_SERVICES.bridge_spammer,
+                constants.ADDITIONAL_SERVICES.ethstats,
+                constants.ADDITIONAL_SERVICES.nginx,
+                constants.ADDITIONAL_SERVICES.observability,
+                constants.ADDITIONAL_SERVICES.pos_gateway,
+                constants.ADDITIONAL_SERVICES.status_checker,
+                constants.ADDITIONAL_SERVICES.tx_spammer,
+            ]
+        }
     }
     input_parser.input_parser(plan, args)
 
@@ -82,3 +84,120 @@ def test_parse_rejects_renamed_ethstats_server_params(plan):
         lambda: input_parser.input_parser(plan, args),
         "`ethstats_server_params` was renamed `ethstats_params`",
     )
+
+
+# The parser rebuilds polygon_pos_package from known keys and returns {} for a
+# service that is not deployed, so an unknown key would otherwise be dropped
+# silently. check_input runs on the raw args to reject them all in one error.
+def test_parse_rejects_unknown_root_key(plan):
+    args = {"polygon_pos_packagee": {}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_packagee",
+    )
+
+
+def test_parse_rejects_unknown_anvil_key(plan):
+    args = {"dev": {"l1_backend": "anvil"}, "anvil": {"blocktime": 2}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "anvil.blocktime",
+    )
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        'Did you mean "block_time"',
+    )
+
+
+def test_parse_rejects_unknown_polygon_pos_key(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [{"kind": "validator", "count": 1}],
+            "el_hard_fork_blocks": {"rio": 256},
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "el_hard_fork_blocks",
+    )
+
+
+def test_parse_rejects_unknown_key_in_non_deployed_service_params(plan):
+    args = {"polygon_pos_package": {"nginx_params": {"typo": 1}}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "nginx_params.typo",
+    )
+
+
+def test_parse_rejects_valid_params_for_non_deployed_service(plan):
+    args = {"polygon_pos_package": {"nginx_params": {"image": "nginx:alpine"}}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "must be empty when nginx is not deployed",
+    )
+
+
+def test_parse_reports_every_unknown_key(plan):
+    args = {"foo": 1, "bar": 2}
+    expect.fails(lambda: input_parser.input_parser(plan, args), "foo")
+    expect.fails(lambda: input_parser.input_parser(plan, args), "bar")
+
+
+def test_parse_rejects_with_did_you_mean(plan):
+    args = {"polygon_pos_package": {"participant": []}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        'Did you mean "participants"',
+    )
+
+
+def test_parse_rejects_wrong_bool_type(plan):
+    args = {
+        "polygon_pos_package": {
+            "additional_services": ["observability"],
+            "observability_params": {"deploy_panoptichain": "false"},
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "deploy_panoptichain",
+    )
+
+
+def test_parse_rejects_wrong_participant_flag_type(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_archive_mode": "yes"}
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "el_bor_archive_mode",
+    )
+
+
+def test_parse_rejects_wrong_int_type(plan):
+    args = {
+        "polygon_pos_package": {
+            "network_params": {"el_gas_limit": "200000000"},
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "el_gas_limit",
+    )
+
+
+def test_parse_accepts_deployed_service_with_params(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [{"kind": "validator", "count": 1}],
+            "additional_services": ["nginx"],
+            "nginx_params": {"image": "nginx:alpine"},
+            "network_params": {"el_gas_limit": 200000000},
+        }
+    }
+    input_parser.input_parser(plan, args)
