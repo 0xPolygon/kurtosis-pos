@@ -138,6 +138,11 @@ def generate_name(participant, id):
     # so it's discoverable from `kurtosis enclave inspect` without reading config.
     if participant.get("el_bor_archive_mode"):
         suffix = "{}-archive".format(suffix)
+    # Reflect the relayer role in the service name: pos-e2e finds the relayer
+    # by this suffix. Block producers that accept private transactions keep
+    # their plain validator name.
+    if participant.get("el_bor_enable_private_tx_relay"):
+        suffix = "{}-private-relay".format(suffix)
     return "l2-el-{}-{}-{}-{}".format(
         id,
         el_type,
