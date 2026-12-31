@@ -96,12 +96,28 @@ POLYGON_POS_PARTICIPANT = {
 }
 
 POLYGON_POS_EL_BOR_PARTICIPANT = {
-    "el_bor_produce_witness": False,
+    # Off by default on a participant that syncs with witnesses.
+    "el_bor_produce_witness": True,
     "el_bor_sync_with_witness": False,
     "el_bor_stateless_parallel_import": False,
     "el_bor_archive_mode": False,
     "el_bor_use_sequence_store": False,
-    "el_bor_enable_import_src": False,
+    "el_bor_enable_import_src": True,
+    # Block-producer side (validators that produce blocks). Accepts
+    # eth_sendRawTransactionPrivate from a relayer.
+    "el_bor_accept_private_tx": False,
+    # Relayer side (rpc participants only). Forwards the private transactions to
+    # the block producers below.
+    "el_bor_enable_private_tx_relay": False,
+    # Block producers the relayer forwards to. Empty means the RPC URL of every
+    # block producer with el_bor_accept_private_tx.
+    "el_bor_private_tx_bp_endpoints": [],
+    # Relayer side, requires the private-tx relay. Accepts transactions for
+    # preconfirmations and forwards them to the same block producers.
+    "el_bor_enable_preconfs": False,
+    # The `pending` block is unavailable. Only for nodes that do not produce
+    # blocks (rpc or stateless), since bor ignores it on a block producer.
+    "el_bor_disable_pending_block": False,
 }
 
 POLYGON_POS_PACKAGE_ARGS = {
@@ -410,6 +426,9 @@ def _parse_participants(participants, log_level, log_format):
         # Fill in any missing fields with default values for bor participants.
         # Re-read el_type from p so the defaulted value (set just above) is also honoured.
         if p.get("el_type") == constants.EL_TYPE.bor:
+            # A stateless node has no state to produce witnesses from.
+            if "el_bor_produce_witness" not in p:
+                p["el_bor_produce_witness"] = not p.get("el_bor_sync_with_witness")
             for k, v in POLYGON_POS_EL_BOR_PARTICIPANT.items():
                 p.setdefault(k, v)
 

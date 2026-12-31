@@ -145,6 +145,7 @@ def launch(
             cl_ws_rpc_urls,
             el_account,
             network_data.el_static_nodes,
+            network_data.el_private_tx_bp_rpc_urls,
             container_proc_manager_artifact,
             ethstats_params,
         )
@@ -193,6 +194,9 @@ def _prepare_network_data(participants):
     cl_validator_keystores = []
     # An array of EL enode URLs.
     el_static_nodes = []
+    # In-cluster JSON-RPC URLs of the participants that accept private
+    # transactions: the relayer's default bp-rpc-endpoints.
+    el_private_tx_bp_rpc_urls = []
 
     # Iterate through all participants in the network and generate necessary configurations.
     participant_index = 0
@@ -209,6 +213,11 @@ def _prepare_network_data(participants):
                 el_node_name,
             )
             el_static_nodes.append(enode_url)
+
+            if p.get("el_bor_accept_private_tx"):
+                el_private_tx_bp_rpc_urls.append(
+                    "http://{}:{}".format(el_node_name, el_shared.RPC_PORT_NUMBER)
+                )
 
             # Generate validator configurations.
             is_validator = p.get("kind") == constants.PARTICIPANT_KIND.validator
@@ -246,6 +255,7 @@ def _prepare_network_data(participants):
         cl_validator_configs_str=";".join(cl_validator_configs),
         cl_validator_keystores=cl_validator_keystores,
         el_static_nodes=el_static_nodes,
+        el_private_tx_bp_rpc_urls=el_private_tx_bp_rpc_urls,
     )
 
 

@@ -473,3 +473,264 @@ def test_parse_rejects_non_list_additional_services(plan):
         lambda: input_parser.input_parser(plan, args),
         "polygon_pos_package.additional_services: expected list, got str.*\\z",
     )
+
+
+def test_parse_participant_defaults_for_the_private_tx_and_witness_inputs(plan):
+    parsed_args = input_parser._parse_polygon_pos_args(plan, {"participants": []})
+    participant0 = parsed_args["participants"][0]
+    expect.eq(participant0["el_bor_enable_import_src"], True)
+    expect.eq(participant0["el_bor_produce_witness"], True)
+    expect.eq(participant0["el_bor_accept_private_tx"], False)
+    expect.eq(participant0["el_bor_enable_private_tx_relay"], False)
+    expect.eq(participant0["el_bor_private_tx_bp_endpoints"], [])
+    expect.eq(participant0["el_bor_enable_preconfs"], False)
+    expect.eq(participant0["el_bor_disable_pending_block"], False)
+
+
+def test_parse_accepts_private_tx_and_preconf_inputs(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+                {
+                    "kind": "rpc",
+                    "count": 1,
+                    "el_bor_enable_private_tx_relay": True,
+                    "el_bor_private_tx_bp_endpoints": ["http://bp:8545"],
+                    "el_bor_enable_preconfs": True,
+                    "el_bor_disable_pending_block": True,
+                },
+            ],
+        }
+    }
+    input_parser.input_parser(plan, args)
+
+
+def test_parse_rejects_wrong_type_for_bp_endpoints(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_private_tx_bp_endpoints": "http://bp:8545",
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.participants\\[0\\].el_bor_private_tx_bp_endpoints",
+    )
+
+
+def test_parse_rejects_empty_or_non_string_bp_endpoint_item(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_private_tx_bp_endpoints": ["http://bp:8545", "", 3],
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "el_bor_private_tx_bp_endpoints\\[1\\]: must be a non-empty string",
+    )
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "el_bor_private_tx_bp_endpoints\\[2\\]: must be a non-empty string",
+    )
+
+
+def test_parse_rejects_bp_endpoint_that_is_not_a_url(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_private_tx_bp_endpoints": ["bp:8545"],
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "el_bor_private_tx_bp_endpoints\\[0\\]: must be an http",
+    )
+
+
+def test_parse_rejects_bp_endpoints_without_relay(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_private_tx_bp_endpoints": ["http://bp:8545"],
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_private_tx_bp_endpoints" is set but "el_bor_enable_private_tx_relay" is false',
+    )
+
+
+def test_parse_rejects_preconfs_without_the_private_tx_relay(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+                {"kind": "rpc", "count": 1, "el_bor_enable_preconfs": True},
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_enable_preconfs" requires "el_bor_enable_private_tx_relay"',
+    )
+
+
+def test_parse_rejects_private_tx_relay_on_a_stateless_participant(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+                {
+                    "kind": "rpc",
+                    "count": 1,
+                    "el_bor_sync_with_witness": True,
+                    "el_bor_enable_private_tx_relay": True,
+                },
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_enable_private_tx_relay" cannot be set with "el_bor_sync_with_witness"',
+    )
+
+
+def test_parse_rejects_accept_private_tx_off_a_block_producer(plan):
+    for participant in [
+        {"kind": "rpc", "count": 1},
+        {"kind": "validator", "count": 1, "el_bor_sync_with_witness": True},
+        {
+            "kind": "rpc",
+            "count": 1,
+            "el_bor_enable_private_tx_relay": True,
+        },
+    ]:
+        args = {
+            "polygon_pos_package": {
+                "participants": [
+                    {"kind": "validator", "count": 1},
+                    participant | {"el_bor_accept_private_tx": True},
+                ],
+            }
+        }
+        expect.fails(
+            lambda: input_parser.input_parser(plan, args),
+            '"el_bor_accept_private_tx" only applies to block producers',
+        )
+
+
+def test_parse_rejects_disable_pending_block_on_a_block_producer(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_disable_pending_block": True},
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_disable_pending_block" has no effect on a block producer',
+    )
+
+
+def test_parse_accepts_disable_pending_block_off_a_block_producer(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1},
+                {"kind": "rpc", "count": 1, "el_bor_disable_pending_block": True},
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_sync_with_witness": True,
+                    "el_bor_disable_pending_block": True,
+                },
+            ],
+        }
+    }
+    input_parser.input_parser(plan, args)
+
+
+def test_parse_rejects_private_tx_relay_on_a_validator(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "el_bor_enable_private_tx_relay": True,
+                }
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_enable_private_tx_relay" is only valid on rpc participants',
+    )
+
+
+def test_parse_does_not_produce_witnesses_on_a_stateless_participant_by_default(plan):
+    participants = [
+        {"kind": "validator", "count": 1},
+        {"kind": "rpc", "count": 1, "el_bor_sync_with_witness": True},
+        {
+            "kind": "rpc",
+            "count": 1,
+            "el_bor_sync_with_witness": True,
+            "el_bor_produce_witness": True,
+        },
+    ]
+    parsed = input_parser._parse_polygon_pos_args(plan, {"participants": participants})
+    expect.eq(parsed["participants"][0]["el_bor_produce_witness"], True)
+    expect.eq(parsed["participants"][1]["el_bor_produce_witness"], False)
+    expect.eq(parsed["participants"][2]["el_bor_produce_witness"], True)
+
+
+def test_parse_rejects_a_relayer_listed_before_its_block_producer(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1},
+                {"kind": "rpc", "count": 1, "el_bor_enable_private_tx_relay": True},
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "List the relayer last",
+    )
+
+
+def test_parse_accepts_a_relayer_listed_after_its_block_producer(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+                {"kind": "rpc", "count": 1, "el_bor_enable_private_tx_relay": True},
+            ],
+        }
+    }
+    input_parser.input_parser(plan, args)
