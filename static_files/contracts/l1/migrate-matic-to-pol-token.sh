@@ -24,17 +24,13 @@ cp /opt/data/addresses/contractAddresses.json ./contractAddresses.json
 
 echo "Deploying POL token and PolygonMigration..."
 export DEPLOYER_PRIVATE_KEY="${PRIVATE_KEY}"
-# --slow sends each transaction once the previous one is confirmed. Without it,
-# a slow or failed send to geth makes Forge resend a transaction that already
-# landed, and it aborts on "nonce too low" with the rest of the batch mined.
-forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast --slow \
-  script/deployPolAndMigration.s.sol:DeployPolAndMigrationScript
+source /opt/data/l1/batch-send.sh
+l1_forge_script script/deployPolAndMigration.s.sol:DeployPolAndMigrationScript
 
-# Parse deployed addresses from the broadcast JSON. PolygonMigration is reached through its
+# Parse deployed addresses from the dry-run JSON. PolygonMigration is reached through its
 # TransparentUpgradeableProxy; require exactly one of each so a future extra proxy or token
 # deployment in the script cannot be parsed by mistake.
-l1_chain_id=$(cast chain-id --rpc-url "${L1_RPC_URL}")
-broadcast_file="/opt/pol-token/broadcast/deployPolAndMigration.s.sol/${l1_chain_id}/run-latest.json"
+broadcast_file="/opt/pol-token/broadcast/deployPolAndMigration.s.sol/${l1_chain_id}/dry-run/run-latest.json"
 created() {
   jq -r --arg name "$1" \
     '[.transactions[] | select(.contractName == $name and .transactionType == "CREATE") | .contractAddress]' \
@@ -69,14 +65,12 @@ native_gas_token="0x0000000000000000000000000000000000001010"
 # Mainnet step 3: StakeManager.initializePOL — converts StakeManager's MATIC stakes to POL.
 echo "Calling StakeManager.initializePOL..."
 calldata=$(cast calldata "initializePOL(address,address)" "${pol_token}" "${migration}")
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" \
-  "${governance_proxy_address}" "update(address,bytes)" "${stake_manager_proxy_address}" "${calldata}"
+l1_queue "${governance_proxy_address}" "update(address,bytes)" "${stake_manager_proxy_address}" "${calldata}"
 
 # Rewards are paid out of StakeManager's POL balance, which on mainnet the emission manager
 # tops up. Without it, withdrawRewardsPOL and unstakePOL revert once rewards exceed the stakes.
 echo "Funding StakeManager with POL for validator rewards..."
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" \
-  "${pol_token}" "transfer(address,uint256)" "${stake_manager_proxy_address}" 1000000ether
+l1_queue "${pol_token}" "transfer(address,uint256)" "${stake_manager_proxy_address}" 1000000ether
 
 # Mainnet steps 4/5/6: register pol, matic, polygonMigration in the contract map.
 echo "Registering pol, matic, polygonMigration in Registry..."
@@ -85,9 +79,8 @@ for pair in "pol:${pol_token}" "matic:${matic_token}" "polygonMigration:${migrat
   addr="${pair##*:}"
   key_hash=$(cast keccak "${key}")
   calldata=$(cast calldata "updateContractMap(bytes32,address)" "${key_hash}" "${addr}")
-  cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" \
-    "${governance_proxy_address}" "update(address,bytes)" "${registry_proxy_address}" "${calldata}"
-  echo "Registered ${key} -> ${addr}"
+  l1_queue "${governance_proxy_address}" "update(address,bytes)" "${registry_proxy_address}" "${calldata}"
+  echo "Registering ${key} -> ${addr}"
 done
 
 # Mainnet step 7: map POL to the PoS native gas token (0x...1010).
@@ -96,15 +89,15 @@ done
 # from the L2 Withdraw event topic, not from childToRootToken, so MATIC withdraws still work.
 echo "Mapping POL -> native gas token..."
 calldata=$(cast calldata "mapToken(address,address,bool)" "${pol_token}" "${native_gas_token}" false)
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" \
-  "${governance_proxy_address}" "update(address,bytes)" "${registry_proxy_address}" "${calldata}"
+l1_queue "${governance_proxy_address}" "update(address,bytes)" "${registry_proxy_address}" "${calldata}"
 
 # Mainnet step 9: drain DepositManager MATIC into POL. No-op on a fresh devnet
 # (DepositManager holds 0 MATIC until users bridge), kept for mainnet parity.
 echo "Calling DepositManager.migrateMatic..."
 calldata=$(cast calldata "migrateMatic()")
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" \
-  "${governance_proxy_address}" "update(address,bytes)" "${deposit_manager_proxy_address}" "${calldata}"
+l1_queue "${governance_proxy_address}" "update(address,bytes)" "${deposit_manager_proxy_address}" "${calldata}"
+
+l1_send_queued
 
 cp contractAddresses.json "${CONTRACT_ADDRESSES_FILE}"
 if [[ -s "${CONTRACT_ADDRESSES_FILE}" ]]; then

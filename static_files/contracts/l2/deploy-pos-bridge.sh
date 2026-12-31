@@ -49,16 +49,16 @@ rcm_proxy=$(jq -r '.root.posBridge.RootChainManagerProxy' contractAddresses.json
 ccm_proxy=$(jq -r '.child.posBridge.ChildChainManagerProxy' contractAddresses.json)
 state_sender=$(jq -r '.root.StateSender' contractAddresses.json)
 
+source /opt/data/l1/batch-send.sh
+
 echo "Setting ChildChainManagerAddress on RootChainManager..."
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy \
-  "${rcm_proxy}" "setChildChainManagerAddress(address)" "${ccm_proxy}"
+l1_queue "${rcm_proxy}" "setChildChainManagerAddress(address)" "${ccm_proxy}"
 
 # Pair (sender=RootChainManagerProxy, receiver=ChildChainManagerProxy) in the StateSender so
 # RootChainManager.mapToken's state-sync emit passes StateSender.onlyRegistered. Without
 # this the first mapToken reverts with "Invalid sender" from StateSender.syncState.
 echo "Registering (RCM -> CCM) in StateSender..."
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy \
-  "${state_sender}" "register(address,address)" "${rcm_proxy}" "${ccm_proxy}"
+l1_queue "${state_sender}" "register(address,address)" "${rcm_proxy}" "${ccm_proxy}"
 
 # Token type ids that RootChainManager.mapToken keys on.
 erc20_type=$(cast keccak "ERC20")
@@ -99,9 +99,9 @@ for pair in \
     exit 1
   fi
   echo "Mapping ${label} (${root_token} <-> ${child_token}) on RootChainManager..."
-  cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy \
-    "${rcm_proxy}" "mapToken(address,address,bytes32)" "${root_token}" "${child_token}" "${tt}"
+  l1_queue "${rcm_proxy}" "mapToken(address,address,bytes32)" "${root_token}" "${child_token}" "${tt}"
 done
+l1_send_queued
 
 cp contractAddresses.json "${CONTRACT_ADDRESSES_FILE}"
 if [[ -s "${CONTRACT_ADDRESSES_FILE}" ]]; then
