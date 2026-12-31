@@ -193,8 +193,6 @@ POS_GATEWAY_ARGS = {
 
 
 def input_parser(plan, input_args):
-    # Renamed keys first, so their targeted message wins over the generic check.
-    sanity_check.check_renamed_ethstats(input_args.get("polygon_pos_package", {}))
     # Reject every unknown key and wrong type before anything deploys.
     sanity_check.check_input(input_args)
     plan.print("Parsing the dev input args")

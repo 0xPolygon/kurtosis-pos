@@ -456,15 +456,6 @@ def sanity_check_dev_args(plan, input_args):
             )
 
 
-# Renamed in v1.6.0. Called on the raw input, since parsing drops unknown keys
-# before sanity_check_polygon_args sees them. Remove after one release.
-def check_renamed_ethstats(input_args):
-    if "ethstats_server" in input_args.get("additional_services", []):
-        fail("`ethstats_server` was renamed `ethstats`: update `additional_services`.")
-    if "ethstats_server_params" in input_args:
-        fail("`ethstats_server_params` was renamed `ethstats_params`.")
-
-
 def _validate_participants_have_validator(participants):
     for p in participants:
         if (

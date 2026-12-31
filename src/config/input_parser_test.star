@@ -62,27 +62,28 @@ def test_parse_polygon_pos_args_without_log_params(plan):
     expect.eq(participant0["cl_log_format"], "text")
 
 
-# ethstats_server and ethstats_server_params were renamed in v1.6.0: an old
-# config gets the new name. Checked through input_parser, the path a config
-# takes, since parsing drops unknown keys before the sanity check.
-def test_parse_rejects_renamed_ethstats_server(plan):
-    args = {"polygon_pos_package": {"additional_services": ["ethstats_server"]}}
+# ethstats_server and ethstats_server_params were renamed in v1.6.0. There is
+# no targeted message: check_input names the unknown key and lists the allowed
+# ones, which is what an old config needs (a per-key check would not scale to
+# the next rename).
+def test_parse_rejects_renamed_ethstats_keys(plan):
     expect.fails(
-        lambda: input_parser.input_parser(plan, args),
-        "`ethstats_server` was renamed `ethstats`",
+        lambda: input_parser.input_parser(
+            plan, {"polygon_pos_package": {"additional_services": ["ethstats_server"]}}
+        ),
+        'unknown item "ethstats_server"',
     )
-
-
-def test_parse_rejects_renamed_ethstats_server_params(plan):
-    args = {
-        "polygon_pos_package": {
-            "additional_services": ["ethstats"],
-            "ethstats_server_params": {"image": "example/ethstats:abc"},
-        }
-    }
     expect.fails(
-        lambda: input_parser.input_parser(plan, args),
-        "`ethstats_server_params` was renamed `ethstats_params`",
+        lambda: input_parser.input_parser(
+            plan,
+            {
+                "polygon_pos_package": {
+                    "additional_services": ["ethstats"],
+                    "ethstats_server_params": {"image": "example/ethstats:abc"},
+                }
+            },
+        ),
+        'unknown key "ethstats_server_params"',
     )
 
 
