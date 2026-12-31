@@ -138,7 +138,7 @@ def test_sanity_check_with_nginx_params_but_nginx_not_deployed(plan):
         },
     }
     expect.fails(
-        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        lambda: input_parser.input_parser(plan, {"polygon_pos_package": args}),
         "`nginx_params` must be empty when nginx is not deployed.",
     )
 
@@ -163,6 +163,122 @@ def test_sanity_check_with_pos_gateway_params_but_pos_gateway_not_deployed(plan)
         },
     }
     expect.fails(
-        lambda: sanity_check.sanity_check_polygon_args(plan, args),
+        lambda: input_parser.input_parser(plan, {"polygon_pos_package": args}),
         "`pos_gateway_params` must be empty when pos_gateway is not deployed.",
     )
+
+
+# check_input must accept every default the package ships. A schema that drifts
+# from a default would reject the package's own args (and every config that
+# copies them), so this pins the two together.
+def test_check_input_accepts_the_package_defaults(plan):
+    # dev defaults to the ethereum-package backend, so each backend is paired
+    # with its own section: the two are mutually exclusive.
+    sanity_check.check_input(
+        {
+            "dev": input_parser.DEV_ARGS,
+            "ethereum_package": input_parser.ETHEREUM_PACKAGE_ARGS,
+            "polygon_pos_package": input_parser.POLYGON_POS_PACKAGE_ARGS,
+        }
+    )
+    sanity_check.check_input(
+        {
+            "dev": input_parser.DEV_ARGS | {"l1_backend": constants.L1_BACKEND.anvil},
+            "anvil": input_parser.ANVIL_ARGS,
+        }
+    )
+
+    service_params = [
+        (
+            constants.ADDITIONAL_SERVICES.status_checker,
+            "status_checker_params",
+            input_parser.STATUS_CHECKER_ARGS,
+        ),
+        (
+            constants.ADDITIONAL_SERVICES.ethstats,
+            "ethstats_params",
+            input_parser.ETHSTATS_ARGS,
+        ),
+        (
+            constants.ADDITIONAL_SERVICES.observability,
+            "observability_params",
+            input_parser.OBSERVABILITY_ARGS,
+        ),
+        (
+            constants.ADDITIONAL_SERVICES.nginx,
+            "nginx_params",
+            input_parser.NGINX_ARGS,
+        ),
+        (
+            constants.ADDITIONAL_SERVICES.pos_gateway,
+            "pos_gateway_params",
+            input_parser.POS_GATEWAY_ARGS,
+        ),
+    ]
+    for service, key, params in service_params:
+        sanity_check.check_input(
+            {"polygon_pos_package": {"additional_services": [service], key: params}}
+        )
+
+    # The sequence store is deployed by a participant, not additional_services.
+    sanity_check.check_input(
+        {
+            "polygon_pos_package": {
+                "participants": [{"el_bor_use_sequence_store": True}],
+                "sequence_store_params": input_parser.SEQUENCE_STORE_ARGS,
+            }
+        }
+    )
+
+
+# Every image the package ships must carry a tag or a digest. A user may leave
+# the tag off (Docker reads :latest), the package may not, so this is separate
+# from the input-value checks and its failure names the untagged default.
+# Literals inside the vendored service modules are out of scope here
+# (grafana.star's default `image=` parameter, which the caller never uses: it
+# passes constants.IMAGES["grafana_image"]).
+def _default_images():
+    images = {}
+    for key in constants.IMAGES.keys():
+        images["constants.IMAGES." + key] = constants.IMAGES[key]
+
+    for key in ["cl_image", "cl_queue_image", "el_image"]:
+        images["POLYGON_POS_PARTICIPANT." + key] = input_parser.POLYGON_POS_PARTICIPANT[
+            key
+        ]
+
+    setup_images = input_parser.POLYGON_POS_PACKAGE_ARGS["setup_images"]
+    for key in setup_images.keys():
+        images["setup_images." + key] = setup_images[key]
+
+    images["ANVIL_ARGS.image"] = input_parser.ANVIL_ARGS["image"]
+
+    for name, args in [
+        ("STATUS_CHECKER_ARGS", input_parser.STATUS_CHECKER_ARGS),
+        ("ETHSTATS_ARGS", input_parser.ETHSTATS_ARGS),
+        ("NGINX_ARGS", input_parser.NGINX_ARGS),
+        ("POS_GATEWAY_ARGS", input_parser.POS_GATEWAY_ARGS),
+        ("SEQUENCE_STORE_ARGS", input_parser.SEQUENCE_STORE_ARGS),
+    ]:
+        for key in args.keys():
+            if key == "image" or key[len(key) - 6 :] == "_image":
+                images[name + "." + key] = args[key]
+
+    l1_participant = input_parser.ETHEREUM_PACKAGE_ARGS["participants"][0]
+    for key in ["cl_image", "el_image", "vc_image"]:
+        images["ETHEREUM_PACKAGE_ARGS.participants[0]." + key] = l1_participant[key]
+
+    return images
+
+
+def test_default_images_have_a_tag(plan):
+    images = _default_images()
+    untagged = []
+    for name in sorted(images.keys()):
+        image = images[name]
+        segments = image.split("/")
+        last_segment = segments[len(segments) - 1]
+        if ":" not in last_segment and "@sha256:" not in image:
+            untagged.append("{} = {}".format(name, image))
+    if untagged:
+        fail("default image without a tag: " + ", ".join(untagged))

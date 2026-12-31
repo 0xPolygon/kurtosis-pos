@@ -193,6 +193,9 @@ POS_GATEWAY_ARGS = {
 
 
 def input_parser(plan, input_args):
+    plan.print("Checking the input args")
+    # Reject every unknown key and wrong type before anything deploys.
+    sanity_check.check_input(input_args)
     plan.print("Parsing the dev input args")
     dev_input_args = input_args.get("dev", {})
     dev_args = _parse_dev_args(plan, dev_input_args)
@@ -225,6 +228,10 @@ def _parse_anvil_args(plan, anvil_args):
     # Set default params if not provided.
     for k, v in ANVIL_ARGS.items():
         anvil_args.setdefault(k, v)
+
+    # The network id is a chain id: keep it a string, as the default is and as
+    # the code that compares it expects, whatever the user typed.
+    anvil_args["network_id"] = str(anvil_args["network_id"])
 
     # Sort the dict and return the result.
     return _sort_dict_by_values(anvil_args)
@@ -260,7 +267,6 @@ def _parse_ethereum_args(plan, ethereum_args):
 
 def _parse_polygon_pos_args(plan, polygon_pos_args):
     polygon_pos_args = dict(polygon_pos_args) if polygon_pos_args else {}
-    sanity_check.check_renamed_ethstats(polygon_pos_args)
 
     # Parse the polygon pos input args and set defaults if needed.
     result = {}
