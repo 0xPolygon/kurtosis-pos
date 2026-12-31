@@ -188,7 +188,9 @@ DURATION_UNITS = ["ns", "us", "µs", "ms", "s", "m", "h"]
 URL_PREFIXES = ["http://", "https://", "ws://", "wss://"]
 MNEMONIC_WORD_COUNTS = [12, 15, 18, 21, 24]
 MNEMONIC_ALPHABET = "abcdefghijklmnopqrstuvwxyz"
-WHITESPACE = " \t\n\r\v\f"
+IMAGE_REFERENCE_CHARS = (
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/:@"
+)
 
 # Participant keys that hold an image reference, and the service-param sections
 # that hold one too.
@@ -642,9 +644,7 @@ def _check_image(problems, path, value):
     if not _is_checkable_string(value):
         return
     if not _is_image(value):
-        problems.append(
-            "{}: must be an image reference with a tag or a digest.".format(path)
-        )
+        problems.append("{}: must be a valid image reference.".format(path))
 
 
 def _check_url(problems, path, value):
@@ -737,21 +737,22 @@ def _duration_unit_length(value):
 
 
 def _is_image(value):
-    for index in range(len(value)):
-        if value[index] in WHITESPACE:
-            return False
-    segments = value.split("/")
-    last_segment = segments[len(segments) - 1]
-    if ":" not in last_segment and "@sha256:" not in value:
+    # A Docker reference: an optional registry host with an optional port, a
+    # repository path, an optional tag and an optional digest. A missing tag or
+    # digest is valid (Docker reads "nginx" and "localhost:5000/bor" as
+    # ":latest"), so this is a shape check, not a "must pin" rule.
+    if len(value) == 0:
         return False
-    # The part before the first ":" or "@" is the repository; an empty one means
-    # the reference starts with a tag or a digest.
-    separator = -1
-    for candidate in [":", "@"]:
-        position = value.find(candidate)
-        if position != -1 and (separator == -1 or position < separator):
-            separator = position
-    return separator > 0
+    for index in range(len(value)):
+        if value[index] not in IMAGE_REFERENCE_CHARS:
+            return False
+    # No leading or trailing separator, and no empty segment.
+    if value[0] in "/:@" or value[len(value) - 1] in "/:@":
+        return False
+    for separator in ["//", "::", ":@", "@:"]:
+        if separator in value:
+            return False
+    return True
 
 
 def _is_http_url(value):

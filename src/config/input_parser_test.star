@@ -322,15 +322,21 @@ def test_parse_rejects_bad_duration(plan):
     )
 
 
-def test_parse_rejects_image_without_tag(plan):
-    args = {
-        "dev": {"l1_backend": "anvil"},
-        "anvil": {"image": "ghcr.io/foundry-rs/foundry"},
-    }
-    expect.fails(
-        lambda: input_parser.input_parser(plan, args),
-        "anvil.image: must be an image reference with a tag or a digest.",
-    )
+def test_parse_accepts_image_without_tag(plan):
+    # Docker reads a bare name as :latest, so a missing tag or digest is valid.
+    for image in ["nginx", "localhost:5000/bor", "ghcr.io/0xpolygon/bor"]:
+        input_parser.input_parser(
+            plan, {"dev": {"l1_backend": "anvil"}, "anvil": {"image": image}}
+        )
+
+
+def test_parse_rejects_malformed_image(plan):
+    for image in ["ghcr.io/foundry-rs/foundry!", ":nginx"]:
+        args = {"dev": {"l1_backend": "anvil"}, "anvil": {"image": image}}
+        expect.fails(
+            lambda: input_parser.input_parser(plan, args),
+            "anvil.image: must be a valid image reference.",
+        )
 
 
 # The parentheses are escaped: expect.fails matches a regular expression.
@@ -412,10 +418,6 @@ def test_parse_accepts_valid_values(plan):
     input_parser.input_parser(plan, args)
 
 
-# A non-list additional_services must yield only the type error: the service
-# check skips it, so it does not do a substring test on the string. The ".*\z"
-# anchors the match at the end of the error, so a spurious "must be empty" line
-# after it would break the assertion.
 # cl_avg_checkpoint_length and anvil.network_id are numbers: an int and a string
 # of digits both work, anything else is rejected.
 def test_parse_accepts_cl_avg_checkpoint_length_as_int_and_digits(plan):
@@ -456,6 +458,10 @@ def test_parse_rejects_non_numeric_anvil_network_id(plan):
     )
 
 
+# A non-list additional_services must yield only the type error: the service
+# check skips it, so it does not do a substring test on the string. The ".*\z"
+# anchors the match at the end of the error, so a spurious "must be empty" line
+# after it would break the assertion.
 def test_parse_rejects_non_list_additional_services(plan):
     args = {
         "polygon_pos_package": {
