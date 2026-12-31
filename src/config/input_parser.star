@@ -169,8 +169,9 @@ POLYGON_POS_PACKAGE_ARGS = {
         # It is public: a devnet key, never to be reused.
         "admin_private_key": "0xd40311b5a5ca5eaeb48dfba5403bde4993ece8eccf4190e98e19fcd4754260ea",
         # Validators params.
-        # Mnemonic of the L1 validator keys (ethereum-package) and of the funded
-        # anvil accounts. The ethereum-package backend only supports the default.
+        # Mnemonic anvil derives its funded accounts from. The ethereum-package
+        # backend does not use it and only accepts the default. The validator
+        # keys are the package's prefunded accounts, not derived from it.
         "preregistered_validator_keys_mnemonic": "sibling lend brave explain wait orbit mom alcohol disorder message grace sun",
         # Stake each validator locks in the L1 StakeManager at deploy, in ether.
         "validator_stake_amount_eth": 10000,  # in ether
@@ -186,8 +187,8 @@ POLYGON_POS_PACKAGE_ARGS = {
         "cl_max_age_num_blocks": 100000,
         # Target number of EL blocks per checkpoint, a string or an integer.
         "cl_avg_checkpoint_length": "8",
-        # Time a checkpoint waits before it can be finalised, so validators can
-        # acknowledge it (Go duration).
+        # How long a proposed checkpoint waits in the heimdall buffer for its L1
+        # acknowledgement before a new one may replace it (Go duration).
         "cl_checkpoint_buffer_time": "10s",
         # Seconds between EL blocks.
         "el_block_interval_seconds": 1,
