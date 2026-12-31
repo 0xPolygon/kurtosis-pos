@@ -144,6 +144,8 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
   allow-unprotected-txs = true
   # Accept eth_sendRawTransactionPrivate from a relayer (default: false)
   accept-private-tx = {{ .accept_private_tx }}
+  # Accept preconfirmation transactions (default: false). Prod pairs it with accept-private-tx.
+  accept-preconf-tx = {{ .accept_private_tx }}
   # Filename for IPC socket/pipe within the datadir (explicit paths escape it)
   ipcpath = "{{.data_folder_path}}/bor.ipc"
   [jsonrpc.http]

@@ -96,6 +96,7 @@ POLYGON_POS_PARTICIPANT = {
 }
 
 POLYGON_POS_EL_BOR_PARTICIPANT = {
+    # Off by default on a participant that syncs with witnesses.
     "el_bor_produce_witness": True,
     "el_bor_sync_with_witness": False,
     "el_bor_stateless_parallel_import": False,
@@ -424,6 +425,9 @@ def _parse_participants(participants, log_level, log_format):
         # Fill in any missing fields with default values for bor participants.
         # Re-read el_type from p so the defaulted value (set just above) is also honoured.
         if p.get("el_type") == constants.EL_TYPE.bor:
+            # A stateless node has no state to produce witnesses from.
+            if "el_bor_produce_witness" not in p:
+                p["el_bor_produce_witness"] = not p.get("el_bor_sync_with_witness")
             for k, v in POLYGON_POS_EL_BOR_PARTICIPANT.items():
                 p.setdefault(k, v)
 

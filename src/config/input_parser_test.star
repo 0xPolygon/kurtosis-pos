@@ -598,3 +598,48 @@ def test_parse_rejects_private_tx_relay_on_a_validator(plan):
         lambda: input_parser.input_parser(plan, args),
         '"el_bor_enable_private_tx_relay" is only valid on rpc participants',
     )
+
+
+def test_parse_does_not_produce_witnesses_on_a_stateless_participant_by_default(plan):
+    participants = [
+        {"kind": "validator", "count": 1},
+        {"kind": "rpc", "count": 1, "el_bor_sync_with_witness": True},
+        {
+            "kind": "rpc",
+            "count": 1,
+            "el_bor_sync_with_witness": True,
+            "el_bor_produce_witness": True,
+        },
+    ]
+    parsed = input_parser._parse_polygon_pos_args(plan, {"participants": participants})
+    expect.eq(parsed["participants"][0]["el_bor_produce_witness"], True)
+    expect.eq(parsed["participants"][1]["el_bor_produce_witness"], False)
+    expect.eq(parsed["participants"][2]["el_bor_produce_witness"], True)
+
+
+def test_parse_rejects_a_relayer_listed_before_its_block_producer(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1},
+                {"kind": "rpc", "count": 1, "el_bor_enable_private_tx_relay": True},
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "List the relayer last",
+    )
+
+
+def test_parse_accepts_a_relayer_listed_after_its_block_producer(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+                {"kind": "rpc", "count": 1, "el_bor_enable_private_tx_relay": True},
+            ],
+        }
+    }
+    input_parser.input_parser(plan, args)

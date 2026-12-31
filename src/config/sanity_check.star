@@ -814,6 +814,7 @@ def sanity_check_polygon_args(plan, input_args):
     _validate_participants_have_producing_validator(participants)
     for p in participants:
         _validate_participant(p)
+    _validate_relayers_follow_producers(participants)
 
     setup_images = input_args.get("setup_images")
     validator_config_generator_image = setup_images.get("validator_config_generator")
@@ -933,6 +934,26 @@ def _validate_participants_have_producing_validator(participants):
     fail(
         "At least one validator participant must have `el_bor_sync_with_witness: false` so the network has a block producer."
     )
+
+
+def _validate_relayers_follow_producers(participants):
+    # Bor's relay dials its endpoints once, at boot, and drops the ones that do
+    # not answer for good: participants launch in list order, so a relayer must
+    # come after every participant that accepts private transactions. An
+    # explicit endpoint override is the operator's to order.
+    for index in range(len(participants)):
+        p = participants[index]
+        if not p.get("el_bor_enable_private_tx_relay"):
+            continue
+        if p.get("el_bor_private_tx_bp_endpoints"):
+            continue
+        for later in participants[index + 1 :]:
+            if later.get("el_bor_accept_private_tx"):
+                fail(
+                    'Participant {} sets "el_bor_enable_private_tx_relay" but a participant that sets "el_bor_accept_private_tx" is listed after it: the relayer would start before its block producers and drop them for good. List the relayer last.'.format(
+                        index + 1
+                    )
+                )
 
 
 def _validate_participants_count(participants):
