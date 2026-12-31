@@ -251,6 +251,9 @@ bor_rpc_url = "{{.el_rpc_url}}"
 # vs HTTP). To revert to HTTP, set this to "false".
 bor_grpc_flag = "true"
 
+# RPC timeout for the bor chain calls (default: "1s"). Prod sets it explicitly.
+bor_rpc_timeout = "1s"
+
 # GRPC endpoint for bor chain
 bor_grpc_url = "{{.el_grpc_url}}"
 

@@ -88,6 +88,10 @@ filter_peers = false
 # TCP or UNIX socket address for the RPC server to listen on
 laddr = "tcp://0.0.0.0:{{.rpc_port_number}}"
 
+# Enable the consensus endpoints (default: false). Prod enables them on its
+# pilot and sentry nodes.
+enable_consensus_endpoints = "true"
+
 # A list of origins a cross-domain request can be executed from
 # Default value '[]' disables cors support
 # Use '["*"]' to allow any origin
@@ -252,8 +256,8 @@ send_rate = 5120000
 # Rate at which packets can be received, in bytes/second
 recv_rate = 5120000
 
-# Set true to enable the peer-exchange reactor
-pex = false
+# Set true to enable the peer-exchange reactor. Prod enables it.
+pex = true
 
 # Seed mode, in which node constantly crawls the network and looks for
 # peers. If another node asks it for addresses, it responds and disconnects.

@@ -10,8 +10,19 @@ identity = "{{.node_name}}"
 syncmode = {{ if .sync_with_witness }}"stateless"{{ else }}"full"{{ end }}
 # Blockchain garbage collection mode: "full" or "archive" (default: "full")
 gcmode = {{ if .archive_mode }}"archive"{{ else }}"full"{{ end }}
-# Enables the snapshot-database mode (default: true)
-snapshot = {{ or .archive_mode .produce_witness .sync_with_witness }}
+# Enables the snapshot-database mode (default: true). Prod keeps it on every
+# node; the devnet used to turn it off for a plain validator/rpc.
+snapshot = true
+# Database engine: "leveldb" or "pebble" (default: "leveldb"). Prod runs pebble
+# on every node.
+"db.engine" = "pebble"
+# State scheme: "hash" or "path" (default: "hash"). Prod runs the path scheme
+# on every node, archive nodes included, so `[history] state = 0` below keeps
+# the whole chain.
+"state.scheme" = "path"
+# Use the EVM's switch dispatch (default: false). Prod runs it on its block
+# producers.
+evm-switch-dispatch = true
 # Logging verbosity for the server (5=trace|4=debug|3=info|2=warn|1=error|0=crit) (default: 3)
 verbosity = {{.log_level_to_int}}
 # Enables bor log retrieval (default: false)
@@ -65,6 +76,9 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
 {{- end }}
 
 [witness]
+  # Store the witnesses on disk (default: false). Prod runs it on its block
+  # producers.
+  filestore = true
   # Enable witness API endpoints (by default disabled) (default: false)
   witnessapi = true
   # Minimum necessary distance between local header and chain tip to trigger fast forward (default: 6400)
@@ -81,6 +95,8 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
 [p2p]
   # Maximum number of network peers (network disabled if set to 0) (default: 50)
   maxpeers = 200
+  # Maximum number of pending connection attempts (default: 50). Prod raises it.
+  maxpendpeers = 300
   # Network binding address (default: 0.0.0.0)
   bind = "0.0.0.0"
   # Network listening port (default: 30303)
@@ -157,6 +173,13 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
 [log]
   # Format logs with JSON (default: false)
   json = {{.json_log_enabled}}
+  # Log every block import (default: false). Prod runs it on its block producers.
+  enable-block-tracking = true
+
+# Gas price oracle. ignoreprice is the gas price below which the oracle ignores
+# transactions (bor enforces 25000000000 on every network; set here to mirror prod).
+[gpo]
+  ignoreprice = "25000000000"
 
 [telemetry]
   # Enable metrics collection and reporting (default: false)
