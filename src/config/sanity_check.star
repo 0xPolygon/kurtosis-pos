@@ -1004,6 +1004,10 @@ def _validate_participant(p):
         fail(
             '"el_bor_private_tx_bp_endpoints" is set but "el_bor_enable_private_tx_relay" is false: the endpoints would be ignored.'
         )
+    if p.get("el_bor_enable_preconfs") and not p.get("el_bor_enable_private_tx_relay"):
+        fail(
+            '"el_bor_enable_preconfs" requires "el_bor_enable_private_tx_relay": preconfirmations are forwarded to the block producers the relay resolves.'
+        )
     if (
         p.get("el_bor_enable_private_tx_relay")
         and p.get("kind") != constants.PARTICIPANT_KIND.rpc

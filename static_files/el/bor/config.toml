@@ -277,11 +277,11 @@ ethstats = "{{.node_name}}:{{.ethstats_secret}}@ethstats:{{.ethstats_port_number
   # Max transactions to rebroadcast per cycle to limit bandwidth usage (min: 1)
   rebroadcast-batch-size = 200
 
-{{- if or .enable_private_tx_relay .enable_preconfs }}
+{{- if .enable_private_tx_relay }}
 
 [relay]
   # Forward private transactions to the block producers below, without gossiping them (default: false)
-  enable-private-tx = {{ .enable_private_tx_relay }}
+  enable-private-tx = true
   # Accept transactions for preconfirmations (default: false)
   enable-preconfs = {{ .enable_preconfs }}
   # RPC endpoints of the block producers to submit transactions to

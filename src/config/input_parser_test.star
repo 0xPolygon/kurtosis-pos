@@ -582,6 +582,21 @@ def test_parse_rejects_bp_endpoints_without_relay(plan):
     )
 
 
+def test_parse_rejects_preconfs_without_the_private_tx_relay(plan):
+    args = {
+        "polygon_pos_package": {
+            "participants": [
+                {"kind": "validator", "count": 1, "el_bor_accept_private_tx": True},
+                {"kind": "rpc", "count": 1, "el_bor_enable_preconfs": True},
+            ],
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        '"el_bor_enable_preconfs" requires "el_bor_enable_private_tx_relay"',
+    )
+
+
 def test_parse_rejects_private_tx_relay_on_a_validator(plan):
     args = {
         "polygon_pos_package": {
