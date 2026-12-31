@@ -172,11 +172,19 @@ def test_sanity_check_with_pos_gateway_params_but_pos_gateway_not_deployed(plan)
 # from a default would reject the package's own args (and every config that
 # copies them), so this pins the two together.
 def test_check_input_accepts_the_package_defaults(plan):
+    # dev defaults to the ethereum-package backend, so each backend is paired
+    # with its own section: the two are mutually exclusive.
     sanity_check.check_input(
         {
             "dev": input_parser.DEV_ARGS,
-            "anvil": input_parser.ANVIL_ARGS,
+            "ethereum_package": input_parser.ETHEREUM_PACKAGE_ARGS,
             "polygon_pos_package": input_parser.POLYGON_POS_PACKAGE_ARGS,
+        }
+    )
+    sanity_check.check_input(
+        {
+            "dev": input_parser.DEV_ARGS | {"l1_backend": constants.L1_BACKEND.anvil},
+            "anvil": input_parser.ANVIL_ARGS,
         }
     )
 

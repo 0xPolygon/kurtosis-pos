@@ -202,3 +202,205 @@ def test_parse_accepts_deployed_service_with_params(plan):
         }
     }
     input_parser.input_parser(plan, args)
+
+
+# The effective L1 backend is dev.l1_backend when set, else the default
+# ethereum-package. A section that does not match the backend is dead config.
+def test_parse_rejects_anvil_section_with_other_backend(plan):
+    args = {"anvil": {"block_time": 1}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        'anvil: the section is set but dev.l1_backend is "ethereum-package"',
+    )
+
+
+def test_parse_rejects_ethereum_package_section_with_anvil_backend(plan):
+    args = {
+        "dev": {"l1_backend": "anvil"},
+        "ethereum_package": {},
+        "anvil": {"block_time": 1},
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        'ethereum_package: the section is set but dev.l1_backend is "anvil"',
+    )
+
+
+def test_parse_rejects_zero_gas_limit(plan):
+    args = {"polygon_pos_package": {"network_params": {"el_gas_limit": 0}}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.network_params.el_gas_limit: must be at least 1, got 0.",
+    )
+
+
+def test_parse_rejects_too_large_gas_limit(plan):
+    args = {
+        "polygon_pos_package": {
+            "network_params": {"el_gas_limit": 9223372036854775808},
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.network_params.el_gas_limit: must be at most 9223372036854775807, got 9223372036854775808.",
+    )
+
+
+def test_parse_rejects_zero_block_interval(plan):
+    args = {
+        "polygon_pos_package": {"network_params": {"el_block_interval_seconds": 0}},
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.network_params.el_block_interval_seconds: must be at least 1, got 0.",
+    )
+
+
+# expect.fails matches its substring as a regular expression, so a literal
+# parenthesis is escaped.
+def test_parse_rejects_span_shorter_than_sprint(plan):
+    args = {
+        "polygon_pos_package": {
+            "network_params": {"el_sprint_duration": 16, "el_span_duration": 8},
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.network_params.el_span_duration: must be at least el_sprint_duration \\(16\\), got 8.",
+    )
+
+
+def test_parse_rejects_zero_validator_stake(plan):
+    args = {
+        "polygon_pos_package": {"network_params": {"validator_stake_amount_eth": 0}},
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.network_params.validator_stake_amount_eth: must be at least 1, got 0.",
+    )
+
+
+def test_parse_rejects_zero_anvil_block_time(plan):
+    args = {"dev": {"l1_backend": "anvil"}, "anvil": {"block_time": 0}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "anvil.block_time: must be at least 1, got 0.",
+    )
+
+
+def test_parse_rejects_zero_anvil_slots_in_epoch(plan):
+    args = {"dev": {"l1_backend": "anvil"}, "anvil": {"slots_in_epoch": 0}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "anvil.slots_in_epoch: must be at least 1, got 0.",
+    )
+
+
+def test_parse_rejects_bad_admin_private_key(plan):
+    args = {"polygon_pos_package": {"network_params": {"admin_private_key": "0x1234"}}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.network_params.admin_private_key: must be 0x followed by 64 hex characters.",
+    )
+
+
+def test_parse_rejects_bad_duration(plan):
+    args = {
+        "polygon_pos_package": {
+            "network_params": {"cl_span_poll_interval": "5 seconds"}
+        },
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.network_params.cl_span_poll_interval: must be a duration such as 5s, 10m0s or 1h30m.",
+    )
+
+
+def test_parse_rejects_image_without_tag(plan):
+    args = {
+        "dev": {"l1_backend": "anvil"},
+        "anvil": {"image": "ghcr.io/foundry-rs/foundry"},
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "anvil.image: must be an image reference with a tag or a digest.",
+    )
+
+
+# The parentheses are escaped: expect.fails matches a regular expression.
+def test_parse_rejects_bad_l1_rpc_url(plan):
+    args = {"dev": {"l1_rpc_url": "localhost:8545"}}
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "dev.l1_rpc_url: must be an http\\(s\\) or ws\\(s\\) URL.",
+    )
+
+
+def test_parse_rejects_bad_mnemonic(plan):
+    args = {
+        "polygon_pos_package": {
+            "network_params": {
+                "preregistered_validator_keys_mnemonic": "sibling lend brave",
+            },
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        "polygon_pos_package.network_params.preregistered_validator_keys_mnemonic: must be a 12/15/18/21/24-word mnemonic.",
+    )
+
+
+def test_parse_rejects_duplicate_additional_service(plan):
+    args = {
+        "polygon_pos_package": {
+            "additional_services": ["nginx", "nginx"],
+            "nginx_params": {"image": "nginx:1.31.11-alpine"},
+        }
+    }
+    expect.fails(
+        lambda: input_parser.input_parser(plan, args),
+        'polygon_pos_package.additional_services: "nginx" appears more than once.',
+    )
+
+
+# A config whose values all pass the value checks: correct ranges, tagged
+# images, a 12-word mnemonic, an http URL and Go durations.
+def test_parse_accepts_valid_values(plan):
+    args = {
+        "dev": {
+            "l1_backend": "ethereum-package",
+            "l1_rpc_url": "https://localhost:8545",
+        },
+        "ethereum_package": {},
+        "polygon_pos_package": {
+            "participants": [
+                {
+                    "kind": "validator",
+                    "count": 1,
+                    "cl_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.4",
+                    "el_image": "ghcr.io/0xpolygon/bor:v2.13.2",
+                    "cl_queue_image": "rabbitmq:4.4.2",
+                    "cl_storage_pruning_interval": "10m0s",
+                }
+            ],
+            "network_params": {
+                "admin_private_key": "0x" + "a" * 64,
+                "preregistered_validator_keys_mnemonic": "sibling lend brave explain wait orbit mom alcohol disorder message grace sun",
+                "validator_stake_amount_eth": 10000,
+                "validator_top_up_fee_amount_eth": 2000,
+                "el_gas_limit": 200000000,
+                "el_block_interval_seconds": 1,
+                "el_sprint_duration": 16,
+                "el_span_duration": 128,
+                "cl_span_poll_interval": "5s",
+                "cl_checkpoint_poll_interval": "10m0s",
+                "cl_checkpoint_buffer_time": "1h30m",
+            },
+            "setup_images": {
+                "contract_deployer": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.10",
+                "el_genesis_builder": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r2",
+                "validator_config_generator": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1",
+            },
+        },
+    }
+    input_parser.input_parser(plan, args)
