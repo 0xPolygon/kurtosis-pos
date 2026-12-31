@@ -180,9 +180,9 @@ OBSERVABILITY_ARGS = {
     "deploy_panoptichain": True,
 }
 
-ETHSTATS_SERVER_ARGS = {
-    "image": constants.IMAGES.get("ethstats_server_image"),
-    "ws_secret": constants.ETHSTATS_SERVER_WS_SECRET,
+ETHSTATS_ARGS = {
+    "image": constants.IMAGES.get("ethstats_image"),
+    "ws_secret": constants.ETHSTATS_WS_SECRET,
 }
 
 NGINX_ARGS = {
@@ -195,6 +195,9 @@ POS_GATEWAY_ARGS = {
 
 
 def input_parser(plan, input_args):
+    plan.print("Checking the input args")
+    # Reject every unknown key and wrong type before anything deploys.
+    sanity_check.check_input(input_args)
     plan.print("Parsing the dev input args")
     dev_input_args = input_args.get("dev", {})
     dev_args = _parse_dev_args(plan, dev_input_args)
@@ -227,6 +230,10 @@ def _parse_anvil_args(plan, anvil_args):
     # Set default params if not provided.
     for k, v in ANVIL_ARGS.items():
         anvil_args.setdefault(k, v)
+
+    # The network id is a chain id: keep it a string, as the default is and as
+    # the code that compares it expects, whatever the user typed.
+    anvil_args["network_id"] = str(anvil_args["network_id"])
 
     # Sort the dict and return the result.
     return _sort_dict_by_values(anvil_args)
@@ -291,12 +298,12 @@ def _parse_polygon_pos_args(plan, polygon_pos_args):
         is_status_checker_deployed, status_checker_params
     )
 
-    is_ethstats_server_deployed = (
-        constants.ADDITIONAL_SERVICES.ethstats_server in result["additional_services"]
+    is_ethstats_deployed = (
+        constants.ADDITIONAL_SERVICES.ethstats in result["additional_services"]
     )
-    ethstats_server_params = polygon_pos_args.get("ethstats_server_params", {})
-    result["ethstats_server_params"] = _parse_ethstats_server_params(
-        is_ethstats_server_deployed, ethstats_server_params
+    ethstats_params = polygon_pos_args.get("ethstats_params", {})
+    result["ethstats_params"] = _parse_ethstats_params(
+        is_ethstats_deployed, ethstats_params
     )
 
     is_observability_deployed = (
@@ -497,25 +504,23 @@ def _parse_status_checker_params(is_status_checker_deployed, status_checker_para
     return _sort_dict_by_values(status_checker_params)
 
 
-def _parse_ethstats_server_params(is_ethstats_server_deployed, ethstats_server_params):
+def _parse_ethstats_params(is_ethstats_deployed, ethstats_params):
     # If the status checker is not deployed, return an empty dict.
-    if not is_ethstats_server_deployed:
+    if not is_ethstats_deployed:
         return {}
 
-    # Create a mutable copy of ethstats_server_params.
-    if ethstats_server_params:
-        ethstats_server_params = dict(ethstats_server_params)
+    # Create a mutable copy of ethstats_params.
+    if ethstats_params:
+        ethstats_params = dict(ethstats_params)
     else:
         # Set default status checker params if not provided.
-        ethstats_server_params = dict(
-            POLYGON_POS_PACKAGE_ARGS.get("ethstats_server_params", {})
-        )
+        ethstats_params = dict(POLYGON_POS_PACKAGE_ARGS.get("ethstats_params", {}))
 
-    for k, v in ETHSTATS_SERVER_ARGS.items():
-        ethstats_server_params.setdefault(k, v)
+    for k, v in ETHSTATS_ARGS.items():
+        ethstats_params.setdefault(k, v)
 
     # Sort the dict and return the result.
-    return _sort_dict_by_values(ethstats_server_params)
+    return _sort_dict_by_values(ethstats_params)
 
 
 def _parse_nginx_params(is_nginx_deployed, nginx_params):

@@ -10,7 +10,7 @@ Versions of every component the package deploys, compared against the latest ups
 
 ## Images
 
-Container images deployed by the package, pinned in [`src/config/constants.star`](https://github.com/0xPolygon/kurtosis-pos/blob/main/src/config/constants.star). For `pos-*` (built in this repo, GHCR), `toolbox` (built in kurtosis-cdk, GHCR) and `ethstats-server` (Artifact Registry), the latest version is the latest tag in their registry, except for `pos-el-genesis-builder`: it is tagged with a [genesis-contracts](https://github.com/0xPolygon/genesis-contracts) commit sha, so its latest version is the HEAD of that repository.
+Container images deployed by the package, pinned in [`src/config/constants.star`](https://github.com/0xPolygon/kurtosis-pos/blob/main/src/config/constants.star). For `pos-*` (built in this repo, GHCR), `toolbox` (built in kurtosis-cdk, GHCR) and `ethstats` (built from goerli/ethstats-server, GHCR), the latest version is the latest tag in their registry, except for the images tagged with an upstream commit sha: `pos-el-genesis-builder` ([genesis-contracts](https://github.com/0xPolygon/genesis-contracts)) and `ethstats` ([goerli/ethstats-server](https://github.com/goerli/ethstats-server)), whose latest version is the HEAD of that repository.
 
 ### Core
 
@@ -32,19 +32,19 @@ The L1, the L2 clients and the images that deploy them: the devnet does not star
 
 Everything else: utility images, observability, the status checker and the sequence store experiment.
 
-| Component       | Deployed version                                                                        | Latest stable version                                                                   | Status        |
-| --------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------- |
-| envoy           | [1.40.2](https://github.com/envoyproxy/envoy/releases/tag/v1.40.2)                      | [1.40.2](https://github.com/envoyproxy/envoy/releases/tag/v1.40.2)                      | ✅ up to date |
-| ethstats-server | 9da2124                                                                                 | 9da2124                                                                                 | ✅ up to date |
-| grafana         | [13.4.1](https://github.com/grafana/grafana/releases/tag/v13.4.1)                       | [13.4.1](https://github.com/grafana/grafana/releases/tag/v13.4.1)                       | ✅ up to date |
-| nginx           | [1.31.11-alpine](https://github.com/nginx/nginx/releases/tag/release-1.31.11)           | [1.31.11](https://github.com/nginx/nginx/releases/tag/release-1.31.11)                  | ✅ up to date |
-| panoptichain    | [8.3.2](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.2)                  | [8.3.2](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.2)                  | ✅ up to date |
-| pos-gateway     | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)                   | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)                   | ✅ up to date |
-| prometheus      | [3.17.0](https://github.com/prometheus/prometheus/releases/tag/v3.17.0)                 | [3.17.0](https://github.com/prometheus/prometheus/releases/tag/v3.17.0)                 | ✅ up to date |
-| redpanda        | [26.2.2](https://github.com/redpanda-data/redpanda/releases/tag/v26.2.2)                | [26.2.2](https://github.com/redpanda-data/redpanda/releases/tag/v26.2.2)                | ✅ up to date |
-| sequence-store  | [0.1.0](https://github.com/0xPolygon/sequence-store/releases/tag/v0.1.0)                | [0.1.0](https://github.com/0xPolygon/sequence-store/releases/tag/v0.1.0)                | ✅ up to date |
-| status-checker  | [0.2.10](https://github.com/0xPolygon/status-checker/releases/tag/v0.2.10)              | [0.2.10](https://github.com/0xPolygon/status-checker/releases/tag/v0.2.10)              | ✅ up to date |
-| toolbox         | [0.0.14](https://github.com/0xPolygon/kurtosis-cdk/pkgs/container/kurtosis-cdk-toolbox) | [0.0.14](https://github.com/0xPolygon/kurtosis-cdk/pkgs/container/kurtosis-cdk-toolbox) | ✅ up to date |
+| Component      | Deployed version                                                                        | Latest stable version                                                                   | Status        |
+| -------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------- |
+| envoy          | [1.40.2](https://github.com/envoyproxy/envoy/releases/tag/v1.40.2)                      | [1.40.2](https://github.com/envoyproxy/envoy/releases/tag/v1.40.2)                      | ✅ up to date |
+| ethstats       | b062809                                                                                 | [b062809](https://github.com/goerli/ethstats-server/commit/b062809)                     | ✅ up to date |
+| grafana        | [13.4.1](https://github.com/grafana/grafana/releases/tag/v13.4.1)                       | [13.4.1](https://github.com/grafana/grafana/releases/tag/v13.4.1)                       | ✅ up to date |
+| nginx          | [1.31.11-alpine](https://github.com/nginx/nginx/releases/tag/release-1.31.11)           | [1.31.11](https://github.com/nginx/nginx/releases/tag/release-1.31.11)                  | ✅ up to date |
+| panoptichain   | [8.3.2](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.2)                  | [8.3.2](https://github.com/0xPolygon/panoptichain/releases/tag/v8.3.2)                  | ✅ up to date |
+| pos-gateway    | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)                   | [0.2.0](https://github.com/0xPolygon/pos-gateway/releases/tag/v0.2.0)                   | ✅ up to date |
+| prometheus     | [3.17.0](https://github.com/prometheus/prometheus/releases/tag/v3.17.0)                 | [3.17.0](https://github.com/prometheus/prometheus/releases/tag/v3.17.0)                 | ✅ up to date |
+| redpanda       | [26.2.2](https://github.com/redpanda-data/redpanda/releases/tag/v26.2.2)                | [26.2.2](https://github.com/redpanda-data/redpanda/releases/tag/v26.2.2)                | ✅ up to date |
+| sequence-store | [0.1.0](https://github.com/0xPolygon/sequence-store/releases/tag/v0.1.0)                | [0.1.0](https://github.com/0xPolygon/sequence-store/releases/tag/v0.1.0)                | ✅ up to date |
+| status-checker | [0.2.12](https://github.com/0xPolygon/status-checker/releases/tag/v0.2.12)              | [0.2.12](https://github.com/0xPolygon/status-checker/releases/tag/v0.2.12)              | ✅ up to date |
+| toolbox        | [0.0.15](https://github.com/0xPolygon/kurtosis-cdk/pkgs/container/kurtosis-cdk-toolbox) | [0.0.15](https://github.com/0xPolygon/kurtosis-cdk/pkgs/container/kurtosis-cdk-toolbox) | ✅ up to date |
 
 ## Kurtosis packages
 
