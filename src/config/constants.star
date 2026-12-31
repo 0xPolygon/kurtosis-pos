@@ -45,32 +45,32 @@ ADDITIONAL_SERVICES = struct(
     pos_gateway="pos_gateway",
     tx_spammer="tx_spammer",
     status_checker="status_checker",
-    ethstats_server="ethstats_server",
+    ethstats="ethstats",
 )
 
 IMAGES = {
     # layer 1
-    "l1_el_image": "ethereum/client-go:v1.17.11",
-    "l1_cl_image": "sigp/lighthouse:v8.3.3",
-    "l1_anvil_image": "ghcr.io/foundry-rs/foundry:v1.10.1",
+    "l1_el_image": "ethereum/client-go:v1.17.12",
+    "l1_cl_image": "sigp/lighthouse:v9.0.0",
+    "l1_anvil_image": "ghcr.io/foundry-rs/foundry:v1.11.0",
     # layer 2
     "l2_cl_heimdall_v2_image": "ghcr.io/0xpolygon/heimdall-v2:v0.14.4",
-    "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.13.0",
-    "l2_cl_queue_image": "rabbitmq:4.4.1",
+    "l2_el_bor_image": "ghcr.io/0xpolygon/bor:v2.13.2",
+    "l2_cl_queue_image": "rabbitmq:4.4.2",
     # utilities
-    "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.8",
-    "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r1",
+    "pos_contract_deployer_image": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.10",
+    "pos_el_genesis_builder_image": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r2",
     "pos_validator_config_generator_image": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1",
-    "toolbox_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/toolbox:0.0.14",
+    "toolbox_image": "ghcr.io/0xpolygon/kurtosis-cdk-toolbox:0.0.15",
     # additional services
     "nginx_image": "nginx:1.31.11-alpine",
     "pos_gateway_image": "europe-west3-docker.pkg.dev/prj-polygonlabs-shared-prod/pos-gateway/pos-gateway:v0.2.0",
-    "status_checker_image": "ghcr.io/0xpolygon/status-checker:v0.2.10",
+    "status_checker_image": "ghcr.io/0xpolygon/status-checker:v0.2.12",
     # observability
     "prometheus_image": "ghcr.io/prometheus/prometheus:v3.17.0",
-    "grafana_image": "grafana/grafana:13.4.0",
+    "grafana_image": "grafana/grafana:13.4.1",
     "panoptichain_image": "ghcr.io/0xpolygon/panoptichain:v8.3.2",
-    "ethstats_server_image": "europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/ethstats-server:9da2124",
+    "ethstats_image": "ghcr.io/0xpolygon/ethstats:b062809",
     # sequence store (preconfirmation experiment)
     # Internal package for preconfirmations
     "seqstore_image": "ghcr.io/0xpolygon/sequence-store:v0.1.0",
@@ -122,8 +122,8 @@ CL_COMPACTION_INTERVAL = 1000
 CL_STORAGE_PRUNING_INTERVAL = "10m0s"
 CL_INDEXER_PRUNING_ENABLED = False
 
-ETHSTATS_SERVER_PORT_NUMBER = 3000
-ETHSTATS_SERVER_WS_SECRET = "sharedsecret"
+ETHSTATS_PORT_NUMBER = 3000
+ETHSTATS_WS_SECRET = "sharedsecret"
 
 # EL_HARD_FORK_BLOCKS = {
 #     "jaipur": 0,

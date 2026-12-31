@@ -94,7 +94,8 @@ REPO_URL = "https://github.com/0xPolygon/kurtosis-pos"
 
 # Images published to a container registry rather than released on GitHub: the
 # pos-* ones are built from docker/<name>.Dockerfile in this repo and published
-# to GHCR by publish-images.yaml, toolbox lives on Artifact Registry. "Latest"
+# to GHCR by publish-images.yaml, toolbox is published to GHCR by kurtosis-cdk and
+# ethstats is built by publish-images.yaml from goerli/ethstats-server. "Latest"
 # is the highest tag in the registry among the tags matching the pattern. An image
 # revision suffix (`-r<n>`, see IMAGE_REVISION) is ignored when comparing versions.
 BUILT_IMAGES = {
@@ -103,18 +104,25 @@ BUILT_IMAGES = {
     "pos_el_genesis_builder_image": ("pos-el-genesis-builder", r"[0-9a-f]{7,40}(-r\d+)?"),
     "pos_validator_config_generator_image": ("pos-validator-config-generator", r"\d+\.\d+\.\d+(-r\d+)?"),
     "toolbox_image": ("toolbox", r"\d+\.\d+\.\d+"),
-    # Commit sha tags cannot be ordered: the latest is the last one uploaded.
-    "ethstats_server_image": ("ethstats-server", r"[0-9a-f]{7,40}"),
+    # Tagged with the goerli/ethstats-server commit sha.
+    "ethstats_image": ("ethstats", r"[0-9a-f]{7,40}"),
 }
 
 # Suffix of a rebuild of the same upstream version (`ARG IMAGE_REVISION` in the Dockerfiles).
 IMAGE_REVISION = re.compile(r"-r\d+$")
+
+# Package pages of built images published to GHCR from another repo, keyed by
+# their `IMAGES` key: the deployed and latest versions link there.
+EXTERNAL_PACKAGE_URLS = {
+    "toolbox_image": "https://github.com/0xPolygon/kurtosis-cdk/pkgs/container/kurtosis-cdk-toolbox",
+}
 
 # Built images tagged with the commit sha of an upstream repo. Shas cannot be
 # ordered from a registry, so "latest" is the HEAD of that repo's default branch:
 # the image is behind when upstream has moved on.
 UPSTREAM_TAGGED_IMAGES = {
     "pos_el_genesis_builder_image": "0xPolygon/genesis-contracts",
+    "ethstats_image": "goerli/ethstats-server",
 }
 
 # Images intentionally left out of the matrix, with the reason. Keeping this
@@ -200,18 +208,19 @@ class VersionMatrixExtractor:
                     latest_version = head_sha[:len(upstream_version)] if head_sha else None
                 else:
                     latest_version = self._get_latest_registry_tag(image, tag_pattern)
-                on_ghcr = image.split("/", 1)[0] == "ghcr.io"
                 dockerfile = self.repo_root / "docker" / f"{name}.Dockerfile"
+                latest_url = None
+                if latest_version:
+                    latest_url = (f"https://github.com/{upstream}/commit/{latest_version}" if upstream
+                                  else f"{REPO_URL}/pkgs/container/{name}" if dockerfile.exists()
+                                  else EXTERNAL_PACKAGE_URLS.get(key))
                 components[name] = ComponentVersion(
                     version=version,
                     image=image,
                     latest_version=latest_version,
                     version_source_url=(f"{REPO_URL}/blob/main/docker/{name}.Dockerfile"
-                                        if dockerfile.exists() else None),
-                    latest_version_source_url=(f"https://github.com/{upstream}/commit/{latest_version}"
-                                               if upstream and latest_version else
-                                               f"{REPO_URL}/pkgs/container/{name}"
-                                               if on_ghcr and latest_version else None),
+                                        if dockerfile.exists() else EXTERNAL_PACKAGE_URLS.get(key)),
+                    latest_version_source_url=latest_url,
                     status=self._determine_built_status(upstream_version, latest_version),
                     core=key in CORE_IMAGES,
                 )

@@ -46,6 +46,8 @@ Then, restore the devnet.
 
 The script also accepts the same output directory argument as `extract.sh`, so if you extracted the snapshot to a different directory, make sure to pass that directory to `restore.sh` as well.
 
+`restore.sh` starts bor last, once every heimdall has left blocksync and committed a block newer than the restore, so it serves its state syncs (within 120 seconds). Until then heimdall answers bor's state-sync query with an empty list, and a bor that reads it forks from the nodes that read the records later.
+
 Once the services are healthy, `restore.sh` checks that the L1 head advances within 90 seconds. If it does not, the script prints the head block and its age, then exits with an error and leaves the containers up. This is what restoring an aged geth + lighthouse image looks like: switch to the `-anvil` image of the same tag. To keep the devnet up anyway, for example to inspect L2 state only, set `POS_DEVNET_SKIP_L1_CHECK=1`:
 
 ```bash
@@ -108,6 +110,8 @@ To make sure the snapshot never captures a half-finished exchange between L1 and
 
 1. It stops bor first. Without bor, heimdall cannot accept new checkpoints, but the checkpoints already in flight can still be submitted to L1 and acked, since that only needs heimdall and L1.
 2. It waits until the cross-chain flows are drained, and stay so for a few heimdall blocks: no buffered checkpoint, the same checkpoint ack count and state sync count on L1 and in heimdall, and no bridge task left in rabbitmq. Only then does it stop L1, heimdall and the remaining services.
+
+A checkpoint no-ack can rotate the proposer while a checkpoint sits in the buffer, before its proposer submits it. With bor stopped, nothing replaces that orphaned checkpoint, so the script fails once the same checkpoint stays buffered for more than the checkpoint buffer time plus 60 seconds. The large configs set `cl_checkpoint_buffer_time` to `180s` so that, once the first checkpoint is acked, a no-ack stays invalid while checkpoints land (before that first ack, a no-ack is always valid); with a single validator, as in the default configuration, the proposer never changes.
 
 ```bash
 ./scripts/snapshot/snapshot.sh pos

@@ -22,7 +22,7 @@ def launch(
     el_static_nodes,
     el_validator_rpc_urls,
     container_proc_manager_artifact,
-    ethstats_server_params,
+    ethstats_params,
 ):
     # cl_api_urls / cl_ws_rpc_urls are lists; bor comma-joins them to
     # support multi-Heimdall failover. See src/el_cl_launcher.star
@@ -50,7 +50,7 @@ def launch(
         el_static_nodes,
         el_validator_rpc_urls,
         container_proc_manager_artifact,
-        ethstats_server_params,
+        ethstats_params,
     )
     return context.new_context(
         service_name=el_node_name,

@@ -98,7 +98,7 @@ def launch(
     # separated `[heimdall].url` and a comma-separated WS address, so
     # any non-empty failover list must be available *before* the EL
     # service is created.
-    ethstats_server_params = polygon_pos_args.get("ethstats_server_params")
+    ethstats_params = polygon_pos_args.get("ethstats_params")
 
     # Pass 1: launch all CLs and remember the slot ↔ participant mapping.
     # Participants with index < participant_start_index are already running
@@ -239,7 +239,7 @@ def launch(
             network_data.el_static_nodes,
             network_data.el_validator_rpc_urls,
             container_proc_manager_artifact,
-            ethstats_server_params,
+            ethstats_params,
         )
 
         all_participants.append(

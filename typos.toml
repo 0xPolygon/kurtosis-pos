@@ -1,6 +1,7 @@
 [default]
 extend-ignore-re = [
   "\".*=\",", # cometbft private keys
+  '\b[0-9a-f]{12,40}\b', # git commit shas
 ]
 
 [files]

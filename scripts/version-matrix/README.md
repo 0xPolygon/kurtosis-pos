@@ -122,13 +122,18 @@ rate limit never turns into `N/A` rows or a bump PR.
   and re-added when linking the release.
 - `BUILT_IMAGES` — images with no GitHub release, published to a registry: the
   `pos-*` images (built from `docker/` here, published to GHCR by
-  `publish-images.yaml`) and `toolbox` and `ethstats-server` (Artifact Registry). Maps the `IMAGES` key
+  `publish-images.yaml`), `toolbox` (published to GHCR by kurtosis-cdk) and
+  `ethstats` (built from goerli/ethstats-server by `publish-images.yaml`). Maps the `IMAGES` key
   to `(display name, tag pattern)`; the latest version is the highest tag of the
   registry matching the pattern, read anonymously.
 - `UPSTREAM_TAGGED_IMAGES` — built images tagged with the commit sha of an upstream
-  repo (`pos-el-genesis-builder`, tagged with a genesis-contracts sha). Shas cannot be
+  repo (`pos-el-genesis-builder`, tagged with a genesis-contracts sha, and
+  `ethstats`, tagged with a goerli/ethstats-server sha). Shas cannot be
   ordered from a registry, so the latest version is the HEAD of that repo's default
   branch, and the image is behind when upstream has moved on.
+- `EXTERNAL_PACKAGE_URLS` — package pages of built images published to GHCR
+  from another repo (`toolbox`, from kurtosis-cdk): the deployed and latest
+  versions link there.
 - `SKIPPED_IMAGES` — images deliberately left out, with the reason. Empty today.
 
 ## Pinned versions

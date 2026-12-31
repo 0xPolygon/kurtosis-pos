@@ -1,7 +1,7 @@
 blockscout = import_module("./blockscout.star")
 bridge_spammer = import_module("./bridge_spammer.star")
 constants = import_module("../config/constants.star")
-ethstats_server = import_module("./ethstats_server.star")
+ethstats = import_module("./ethstats.star")
 nginx = import_module("./nginx.star")
 observability = import_module("./observability.star")
 pos_gateway = import_module("./pos_gateway.star")
@@ -26,9 +26,9 @@ def launch(
             bridge_spammer.launch(
                 plan, l1_context, l2_network_params, contract_addresses_artifact
             )
-        elif svc == constants.ADDITIONAL_SERVICES.ethstats_server:
-            ethstats_server_params = polygon_pos_args.get("ethstats_server_params")
-            ethstats_server.launch(plan, ethstats_server_params)
+        elif svc == constants.ADDITIONAL_SERVICES.ethstats:
+            ethstats_params = polygon_pos_args.get("ethstats_params")
+            ethstats.launch(plan, ethstats_params)
         elif svc == constants.ADDITIONAL_SERVICES.nginx:
             nginx_params = polygon_pos_args.get("nginx_params")
             nginx.launch(plan, nginx_params, l2_context)

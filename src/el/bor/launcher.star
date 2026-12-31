@@ -24,11 +24,11 @@ def launch(
     el_static_nodes,
     el_validator_rpc_urls,
     container_proc_manager_artifact,
-    ethstats_server_params,
+    ethstats_params,
 ):
-    ethstats_server_secret = ""
-    if ethstats_server_params:
-        ethstats_server_secret = ethstats_server_params.get("ws_secret")
+    ethstats_secret = ""
+    if ethstats_params:
+        ethstats_secret = ethstats_params.get("ws_secret")
 
     # Resolve bp-rpc-endpoints for the relayer. If the participant did not
     # provide an explicit override, default to every validator EL service in
@@ -116,7 +116,7 @@ def launch(
                         constants.SEQSTORE_GATEWAY_SERVICE_NAME,
                         constants.SEQSTORE_GRPC_PORT_NUMBER,
                     ),
-                    "ethstats_server_secret": ethstats_server_secret,
+                    "ethstats_secret": ethstats_secret,
                     # relay (private tx)
                     "accept_private_tx": accept_private_tx,
                     "enable_private_tx_relay": enable_private_tx_relay,
@@ -128,7 +128,7 @@ def launch(
                     "metrics_port_number": shared.METRICS_PORT_NUMBER,
                     "pprof_port_number": shared.PPROF_PORT_NUMBER,
                     "grpc_port_number": shared.GRPC_PORT_NUMBER,
-                    "ethstats_server_port_number": constants.ETHSTATS_SERVER_PORT_NUMBER,
+                    "ethstats_port_number": constants.ETHSTATS_PORT_NUMBER,
                 },
             ),
         },

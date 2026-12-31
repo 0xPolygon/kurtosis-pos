@@ -60,12 +60,12 @@ ethereum_package:
 | Field           | Type   | Default                     | Description                                                     |
 | --------------- | ------ | --------------------------- | --------------------------------------------------------------- |
 | cl_type         | string | lighthouse                  | Consensus Layer (CL) client type                                |
-| cl_image        | string | sigp/lighthouse:v8.3.3      | Image for the CL client                                         |
+| cl_image        | string | sigp/lighthouse:v9.0.0      | Image for the CL client                                         |
 | el_type         | string | geth                        | Execution Layer (EL) client type                                |
-| el_image        | string | ethereum/client-go:v1.17.11 | Image for the EL client                                         |
+| el_image        | string | ethereum/client-go:v1.17.12 | Image for the EL client                                         |
 | use_separate_vc | bool   | true                        | Run the validator client in its own container                   |
 | vc_type         | string | lighthouse                  | Validator client type                                           |
-| vc_image        | string | sigp/lighthouse:v8.3.3      | Image for the validator client                                  |
+| vc_image        | string | sigp/lighthouse:v9.0.0      | Image for the validator client                                  |
 | supernode       | bool   | true                        | Custody all PeerDAS data columns, required since Fulu is active |
 
 #### `network_params`
@@ -94,9 +94,9 @@ anvil:
 
 | Field          | Type   | Default                            | Description                                                                                           |
 | -------------- | ------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| image          | string | ghcr.io/foundry-rs/foundry:v1.10.1 | Anvil container image                                                                                 |
+| image          | string | ghcr.io/foundry-rs/foundry:v1.11.0 | Anvil container image                                                                                 |
 | network_id     | string | 3151908                            | L1 network/chain ID                                                                                   |
-| block_time     | int    | 1                                  | Block time in seconds                                                                                 |
+| block_time     | int    | 1                                  | Block time in seconds; anvil also mines a block on each transaction (mixed mining)                    |
 | slots_in_epoch | int    | 2                                  | Number of slots per epoch (block_time × slots_in_epoch = seconds to transition from latest to safest) |
 
 ## L2 Configuration
@@ -139,7 +139,7 @@ Default: a single validator.
 | kind                             | string | validator                             | Role of the node in the network: `validator` or `rpc`. Use `el_bor_archive_mode` for archive retention.                                                                                                                                                                                                                                             |
 | cl_type                          | string | heimdall-v2                           | Consensus Layer (CL) client type                                                                                                                                                                                                                                                                                                                    |
 | cl_image                         | string | ghcr.io/0xpolygon/heimdall-v2:v0.14.4 | Image for the CL client                                                                                                                                                                                                                                                                                                                             |
-| cl_queue_image                   | string | rabbitmq:4.4.1                        | Image for the CL queue                                                                                                                                                                                                                                                                                                                              |
+| cl_queue_image                   | string | rabbitmq:4.4.2                        | Image for the CL queue                                                                                                                                                                                                                                                                                                                              |
 | cl_log_level                     | string | info                                  | Log level for the CL client                                                                                                                                                                                                                                                                                                                         |
 | cl_log_format                    | string | text                                  | Log format for the CL client                                                                                                                                                                                                                                                                                                                        |
 | cl_min_retain_blocks             | int    | 0                                     | Minimal distance from current height to retain height                                                                                                                                                                                                                                                                                               |
@@ -148,7 +148,7 @@ Default: a single validator.
 | cl_storage_pruning_interval      | string | 10m0s                                 | Interval between prune routines.                                                                                                                                                                                                                                                                                                                    |
 | cl_indexer_pruning_enabled       | bool   | false                                 | Pruning enabling.                                                                                                                                                                                                                                                                                                                                   |
 | el_type                          | string | bor                                   | Execution Layer (EL) client type: `bor`                                                                                                                                                                                                                                                                                                             |
-| el_image                         | string | ghcr.io/0xpolygon/bor:v2.13.0         | Image for the EL client (bor: `ghcr.io/0xpolygon/bor:v2.13.0`)                                                                                                                                                                                                                                                                                      |
+| el_image                         | string | ghcr.io/0xpolygon/bor:v2.13.2         | Image for the EL client (bor: `ghcr.io/0xpolygon/bor:v2.13.2`)                                                                                                                                                                                                                                                                                      |
 | el_log_level                     | string | info                                  | Log level for the EL client                                                                                                                                                                                                                                                                                                                         |
 | el_log_format                    | string | text                                  | Log format for the EL client                                                                                                                                                                                                                                                                                                                        |
 | el_bor_produce_witness           | bool   | false                                 | Allow bor to start producing witnesses                                                                                                                                                                                                                                                                                                              |
@@ -167,8 +167,8 @@ Default: a single validator.
 
 | Field                      | Type   | Default                                                    | Description                                 |
 | -------------------------- | ------ | ---------------------------------------------------------- | ------------------------------------------- |
-| contract_deployer          | string | ghcr.io/0xpolygon/pos-contract-deployer:0.0.8              | Image used to deploy MATIC contracts to L1  |
-| el_genesis_builder         | string | ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r1        | Image used to create the L2 EL genesis file |
+| contract_deployer          | string | ghcr.io/0xpolygon/pos-contract-deployer:0.0.10             | Image used to deploy MATIC contracts to L1  |
+| el_genesis_builder         | string | ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r2        | Image used to create the L2 EL genesis file |
 | validator_config_generator | string | ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1 | Image used to generate validator configs    |
 
 ### `network_params`
@@ -216,16 +216,16 @@ You can check the admin private key and mnemonic default values at `src/config/i
 
 The `additional_services` array lets you enable optional tools and utilities alongside your devnet. These are not configuration options themselves, but rather extra services you can include by listing their names in the array.
 
-| Service           | Description                                                                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `blockscout`      | Blockchain explorer for viewing blocks, transactions, and accounts - Coming soon                                                                       |
-| `bridge_spammer`  | Bridge funds from L1 to L2 to simulate network load                                                                                                    |
-| `ethstats_server` | Visual interface for tracking network status                                                                                                           |
-| `nginx`           | [nginx](https://nginx.org) least-connections RPC load balancer in front of all non-stateless bor nodes (see `nginx_params`)                            |
-| `observability`   | Monitoring stack: deploys Prometheus, Grafana, and [Panoptichain](https://github.com/0xPolygon/panoptichain) (see `observability_params`)              |
-| `pos_gateway`     | [pos-gateway](https://github.com/0xPolygon/pos-gateway), an internal JSON-RPC reverse proxy and load balancer with access keys and a per-method policy |
-| `status_checker`  | Perform regular status checks to track and monitor the health of the network                                                                           |
-| `tx_spammer`      | Send transactions to the network to simulate load                                                                                                      |
+| Service          | Description                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `blockscout`     | Blockchain explorer for viewing blocks, transactions, and accounts - Coming soon                                                                       |
+| `bridge_spammer` | Bridge funds from L1 to L2 to simulate network load                                                                                                    |
+| `ethstats`       | Visual interface for tracking network status                                                                                                           |
+| `nginx`          | [nginx](https://nginx.org) least-connections RPC load balancer in front of all non-stateless bor nodes (see `nginx_params`)                            |
+| `observability`  | Monitoring stack: deploys Prometheus, Grafana, and [Panoptichain](https://github.com/0xPolygon/panoptichain) (see `observability_params`)              |
+| `pos_gateway`    | [pos-gateway](https://github.com/0xPolygon/pos-gateway), an internal JSON-RPC reverse proxy and load balancer with access keys and a per-method policy |
+| `status_checker` | Perform regular status checks to track and monitor the health of the network                                                                           |
+| `tx_spammer`     | Send transactions to the network to simulate load                                                                                                      |
 
 ### `nginx_params`
 
@@ -265,12 +265,12 @@ Keys:
 | ----- | ------ | -------------------------------------------------------------------------------------- | ------------------------------------ |
 | image | string | europe-west3-docker.pkg.dev/prj-polygonlabs-shared-prod/pos-gateway/pos-gateway:v0.2.0 | Image used to deploy the pos-gateway |
 
-### `ethstats_server_params`
+### `ethstats_params`
 
-| Field     | Type   | Default                                                                                 | Description                                                               |
-| --------- | ------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| image     | string | europe-west2-docker.pkg.dev/prj-polygonlabs-devtools-dev/public/ethstats-server:9da2124 | Image used to deploy the ethstats server                                  |
-| ws_secret | string | sharedsecret                                                                            | Shared secret used to authenticate nodes reporting to the ethstats server |
+| Field     | Type   | Default                            | Description                                                        |
+| --------- | ------ | ---------------------------------- | ------------------------------------------------------------------ |
+| image     | string | ghcr.io/0xpolygon/ethstats:b062809 | Image used to deploy the ethstats                                  |
+| ws_secret | string | sharedsecret                       | Shared secret used to authenticate nodes reporting to the ethstats |
 
 ### `observability_params`
 
@@ -296,4 +296,4 @@ Deployed if and only if at least one participant sets `el_bor_use_sequence_store
 
 | Field |  Type  |                 Default                  |               Description               |
 | ----- | ------ | ---------------------------------------- | --------------------------------------- |
-| image | string | ghcr.io/0xpolygon/status-checker:v0.2.10 | Image used to deploy the status checker |
+| image | string | ghcr.io/0xpolygon/status-checker:v0.2.12 | Image used to deploy the status checker |

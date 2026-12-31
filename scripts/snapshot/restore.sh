@@ -61,6 +61,63 @@ restore_docker_volumes() {
 }
 
 ##############################################################################
+# HEIMDALL STATE SYNCS
+##############################################################################
+
+# Print the body of a heimdall REST or cometBFT call made inside its container
+# (no host port needed), or nothing if heimdall does not answer yet.
+heimdall_get() {
+  local docker_compose_file="$1" service="$2" url="$3"
+  docker compose --file "$docker_compose_file" exec -T "$service" \
+    wget -q -T 5 -O - "$url" 2> /dev/null || true
+}
+
+# Wait until every L2 heimdall has left blocksync and answers bor's state-sync
+# query (`clerk/time`) for the current time. Heimdall answers that query with
+# an empty list when `to_time` is not before its latest block, and a restored
+# heimdall's latest block is the snapshot's, minutes old. Asking for the time
+# the wait started only succeeds once heimdall has committed a newer block.
+wait_for_heimdall_state_syncs() {
+  local docker_compose_file="$1" all_services="$2"
+  local timeout=120
+  local heimdall_services
+  mapfile -t heimdall_services < <(grep -E -- '-l2-cl-[0-9]+-heimdall' <<< "$all_services" || true)
+
+  log_info "Waiting for ${#heimdall_services[@]} heimdall node(s) to serve state syncs before starting bor (timeout: ${timeout}s)"
+  local deadline=$(($(date +%s) + timeout))
+  local to_time
+  to_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  local svc pending count served
+  while :; do
+    pending=""
+    for svc in "${heimdall_services[@]}"; do
+      if ! heimdall_get "$docker_compose_file" "$svc" "http://localhost:26657/status" | grep -Eq '"catching_up": ?false'; then
+        pending="$svc(catching up)"
+        break
+      fi
+      count=$(heimdall_get "$docker_compose_file" "$svc" "http://localhost:1317/clerk/event-records/count" | jq -r '.count // empty' 2> /dev/null || true)
+      if [[ -z "$count" ]]; then
+        pending="$svc(no record count)"
+        break
+      fi
+      [[ "$count" == "0" ]] && continue
+      served=$(heimdall_get "$docker_compose_file" "$svc" "http://localhost:1317/clerk/time?from_id=1&to_time=${to_time}&pagination.limit=1" | jq -r '.event_records | length' 2> /dev/null || true)
+      if [[ "$served" != "1" ]]; then
+        pending="$svc(holds ${count} state syncs, serves none up to ${to_time})"
+        break
+      fi
+    done
+    [[ -z "$pending" ]] && break
+    if (($(date +%s) >= deadline)); then
+      log_error "Timed out waiting for heimdall to serve state syncs. Still pending: $pending"
+      exit 1
+    fi
+    sleep 1
+  done
+  log_info "Every heimdall serves its state syncs: starting bor"
+}
+
+##############################################################################
 # L1 LIVENESS
 ##############################################################################
 
@@ -246,11 +303,24 @@ log_info "Starting devnet using docker-compose"
 # bring it back. Some services (heimdall, bor) panic on first boot post-restore
 # and self-heal after one or two restarts. Polling for healthy ourselves rides
 # through the restart cycle.
-docker compose --file "$docker_compose_file" up --detach
+# bor starts only once every L2 heimdall serves its state syncs: a bor that
+# fetches a sprint's state syncs from a heimdall still in blocksync gets an
+# empty list, while nodes that fetch it later get the records. Bor nodes that
+# disagree on a block's state syncs fork, and a stateless node rejects the
+# block forever. compose `service_healthy` cannot do this gate: heimdall flaps
+# unhealthy on first boot and `up` aborts (see configure_service_dependencies
+# in snapshot.sh).
+all_services=$(docker compose --file "$docker_compose_file" config --services)
+mapfile -t l2_el_services < <(grep -E -- '-l2-el-[0-9]+-' <<< "$all_services" || true)
+mapfile -t other_services < <(grep -vE -- '-l2-el-[0-9]+-' <<< "$all_services" || true)
+docker compose --file "$docker_compose_file" up --detach "${other_services[@]}"
+if [[ ${#l2_el_services[@]} -gt 0 ]]; then
+  wait_for_heimdall_state_syncs "$docker_compose_file" "$all_services"
+  docker compose --file "$docker_compose_file" up --detach
+fi
 
 # Poll until every healthcheck-bearing service is healthy, or hit the deadline.
 wait_deadline=$(($(date +%s) + 120))
-all_services=$(docker compose --file "$docker_compose_file" config --services)
 log_info "Waiting for services to become healthy (timeout: 120s)"
 while :; do
   unhealthy_or_pending=""

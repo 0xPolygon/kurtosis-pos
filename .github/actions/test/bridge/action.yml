@@ -36,15 +36,16 @@ runs:
   using: composite
   steps:
     - name: Clone 0xPolygon/pos-e2e
-      uses: actions/checkout@v6
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        persist-credentials: false
         repository: 0xPolygon/pos-e2e
         path: pos-e2e
         ref: ${{ inputs.pos_e2e_tag }}
         token: ${{ inputs.pos_e2e_token }}
 
     - name: Install bats
-      uses: bats-core/bats-action@77d6fb60505b4d0d1d73e48bd035b55074bbfb43 # 4.0.0
+      uses: bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e # 4.1.0
       with:
         support-path: ${{ github.workspace }}/lib/bats-support
         assert-path: ${{ github.workspace }}/lib/bats-assert
@@ -55,33 +56,39 @@ runs:
       shell: bash
       run: |
         pushd $(mktemp -d) || exit 1
-        curl -s -L "https://github.com/0xPolygon/polygon-cli/releases/download/${{ inputs.polygon_cli_version }}/polycli_${{ inputs.polygon_cli_version }}_linux_amd64.tar.gz" > polycli.tar.gz
+        curl -s -L "https://github.com/0xPolygon/polygon-cli/releases/download/${POLYGON_CLI_VERSION}/polycli_${POLYGON_CLI_VERSION}_linux_amd64.tar.gz" > polycli.tar.gz
         tar xf polycli.tar.gz
         sudo mv polycli_* /usr/local/bin/polycli
         polycli version
         popd
+      env:
+        POLYGON_CLI_VERSION: ${{ inputs.polygon_cli_version }}
 
     - name: Determine L1 RPC URL
       shell: bash
       run: |
-        if [[ -n "${{ inputs.compose_file }}" ]]; then
+        if [[ -n "${COMPOSE_FILE_INPUT}" ]]; then
           # Restored docker-compose devnet: resolve from the compose file.
           # Service keys are prefixed with the enclave name; match the suffix.
           # Pick the port whose container side is 8545 (RPC for both geth and anvil).
-          suffix="-${{ inputs.l1_rpc }}"
-          port=$(yq -r ".services | to_entries[] | select(.key | endswith(\"${suffix}\")) | .value.ports[] | select(endswith(\":8545\")) | split(\":\")[0]" "${{ inputs.compose_file }}" | head -n 1)
+          suffix="-${L1_RPC}"
+          port=$(yq -r ".services | to_entries[] | select(.key | endswith(\"${suffix}\")) | .value.ports[] | select(endswith(\":8545\")) | split(\":\")[0]" "${COMPOSE_FILE_INPUT}" | head -n 1)
           if [[ -z "$port" ]]; then
-            echo "Could not resolve L1 RPC port from ${{ inputs.compose_file }} for service suffix '-${{ inputs.l1_rpc }}'"
+            echo "Could not resolve L1 RPC port from ${COMPOSE_FILE_INPUT} for service suffix '-${L1_RPC}'"
             exit 1
           fi
           l1_rpc_url="http://localhost:${port}"
-        elif [[ "${{ inputs.l1_rpc }}" == "el-1-geth-lighthouse" ]]; then
-          l1_rpc_url="http://$(kurtosis port print ${{ inputs.enclave_name }} el-1-geth-lighthouse rpc)"
+        elif [[ "${L1_RPC}" == "el-1-geth-lighthouse" ]]; then
+          l1_rpc_url="http://$(kurtosis port print ${ENCLAVE_NAME} el-1-geth-lighthouse rpc)"
         else
-          l1_rpc_url="$(kurtosis port print ${{ inputs.enclave_name }} ${{ inputs.l1_rpc }} rpc)"
+          l1_rpc_url="$(kurtosis port print ${ENCLAVE_NAME} ${L1_RPC} rpc)"
         fi
         echo "L1_RPC_URL=$l1_rpc_url" >> $GITHUB_ENV
         echo "l1_rpc_url=$l1_rpc_url"
+      env:
+        COMPOSE_FILE_INPUT: ${{ inputs.compose_file }}
+        ENCLAVE_NAME: ${{ inputs.enclave_name }}
+        L1_RPC: ${{ inputs.l1_rpc }}
 
     - name: Test deposit and withdraw
       working-directory: pos-e2e
