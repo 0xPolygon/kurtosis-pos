@@ -588,7 +588,9 @@ def _check_hex_key(problems, path, value):
     if not _is_checkable_string(value):
         return
     if not _is_hex_key(value):
-        problems.append("{}: must be 0x followed by 64 hex characters.".format(path))
+        problems.append(
+            "{}: must be 64 hex characters, optionally prefixed with 0x.".format(path)
+        )
 
 
 def _check_duration(problems, path, value):
@@ -647,10 +649,15 @@ def _is_checkable_string(value):
 
 
 def _is_hex_key(value):
-    if len(value) != 66 or value[:2] != "0x":
+    # main.star normalizes the key with hex.normalize ("0x" + removeprefix), so
+    # the package accepts it with or without the 0x prefix.
+    digits = value
+    if value[:2] == "0x":
+        digits = value[2:]
+    if len(digits) != 64:
         return False
-    for index in range(2, len(value)):
-        if value[index] not in HEX_DIGITS:
+    for index in range(len(digits)):
+        if digits[index] not in HEX_DIGITS:
             return False
     return True
 

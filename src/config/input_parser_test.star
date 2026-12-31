@@ -300,8 +300,14 @@ def test_parse_rejects_bad_admin_private_key(plan):
     args = {"polygon_pos_package": {"network_params": {"admin_private_key": "0x1234"}}}
     expect.fails(
         lambda: input_parser.input_parser(plan, args),
-        "polygon_pos_package.network_params.admin_private_key: must be 0x followed by 64 hex characters.",
+        "polygon_pos_package.network_params.admin_private_key: must be 64 hex characters, optionally prefixed with 0x.",
     )
+
+
+# main.star normalizes the key with hex.normalize, so the 0x prefix is optional.
+def test_parse_accepts_admin_private_key_without_prefix(plan):
+    args = {"polygon_pos_package": {"network_params": {"admin_private_key": "a" * 64}}}
+    input_parser.input_parser(plan, args)
 
 
 def test_parse_rejects_bad_duration(plan):
