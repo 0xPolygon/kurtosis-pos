@@ -410,7 +410,7 @@ def test_parse_accepts_valid_values(plan):
             },
             "setup_images": {
                 "contract_deployer": "ghcr.io/0xpolygon/pos-contract-deployer:0.0.10",
-                "el_genesis_builder": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r2",
+                "el_genesis_builder": "ghcr.io/0xpolygon/pos-el-genesis-builder:5c006e2-r3",
                 "validator_config_generator": "ghcr.io/0xpolygon/pos-validator-config-generator:0.14.4-r1",
             },
         },
