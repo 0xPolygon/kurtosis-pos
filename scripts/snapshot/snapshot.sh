@@ -73,7 +73,6 @@ backup_docker_volumes() {
   local enclave_name="$1"
   local volume_folder_path="$2"
 
-  enclave_uuid=$(kurtosis enclave inspect "$enclave_name" --full-uuids | awk '/^UUID:/ {print $2}')
   mkdir -p "$volume_folder_path"
 
   # Build mapping: original_volume_name -> sanitized_volume_name
@@ -163,7 +162,7 @@ EOF
   # Fix ownership so they can be cleaned up without sudo.
   docker run --rm \
     -v "$volume_folder_path":/backup \
-    "$alpine_image" chown -R "$(id -u):$(id -g)" /backup
+    "$alpine_zstd_image" chown -R "$(id -u):$(id -g)" /backup
 }
 
 ##############################################################################
@@ -903,8 +902,12 @@ stop_tier "L2 CL (heimdall)" "${cl_containers[@]}"
 stop_tier "remaining containers" "${other_containers[@]}"
 log_info "All containers stopped"
 
+# `kurtosis enclave stop` takes a few seconds per service, even when its container is
+# already stopped. Stop what is left of the enclave at once instead. Select it by label:
+# the network also holds the reverse proxy, which every enclave shares.
 log_info "Stopping the kurtosis enclave"
-kurtosis enclave stop "$enclave_name"
+enclave_uuid=$(kurtosis enclave inspect "$enclave_name" --full-uuids | awk '/^UUID:/ {print $2}')
+docker ps --quiet --filter "label=com.kurtosistech.enclave-id=${enclave_uuid:?}" | xargs -r docker stop --timeout=0 > /dev/null
 log_info "Kurtosis enclave stopped"
 
 # Create a temporary directory to store snapshot data
@@ -927,7 +930,6 @@ fi
 log_info "Generating docker-compose"
 docker_compose_file_path="$tmp_dir/docker-compose.yaml"
 generate_docker_compose "$enclave_name" "$docker_compose_file_path"
-sleep 5 # Wait for file to be fully written before moving it
 sanitize_docker_compose "$docker_compose_file_path"
 log_info "Docker-compose generated and sanitized"
 
