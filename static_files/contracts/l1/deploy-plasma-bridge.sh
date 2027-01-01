@@ -29,39 +29,30 @@ fi
 echo "L1_RPC_URL: ${L1_RPC_URL}"
 echo "CL_CHAIN_ID: ${CL_CHAIN_ID}"
 
+source /opt/data/l1/batch-send.sh
+
 echo "Deploying Polygon PoS contracts to L1, draining StakeManager and initialising state..."
 export DEPLOYER_PRIVATE_KEY="${PRIVATE_KEY}"
 export HEIMDALL_ID="${CL_CHAIN_ID}"
 
-# --slow sends each transaction once the previous one is confirmed. Without it,
-# a slow or failed send to geth makes Forge resend a transaction that already
-# landed, and it aborts on "nonce too low" with the rest of the batch mined.
-forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast --slow \
-  scripts/deployment-scripts/deployContracts.s.sol:DeploymentScript
-
-forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast --slow \
-  scripts/deployment-scripts/drainStakeManager.s.sol:DrainStakeManagerDeployment
-
-forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast --slow \
-  scripts/deployment-scripts/initializeState.s.sol:InitializeStateScript
+l1_forge_script scripts/deployment-scripts/deployContracts.s.sol:DeploymentScript
+l1_forge_script scripts/deployment-scripts/drainStakeManager.s.sol:DrainStakeManagerDeployment
+l1_forge_script scripts/deployment-scripts/initializeState.s.sol:InitializeStateScript
 
 # Swap ERC20/ERC721 predicates for the BurnOnly variants (typed-tx support).
 # pos-contracts at d96d5929 deploys ERC20Predicate + ERC721Predicate, whose
 # startExitWithBurntTokens does not handle EIP-1559 receipts. Mainnet registered
 # the *BurnOnly variants, so do the same here to stay faithful to mainnet.
-forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast --slow \
-  scripts/deployment-scripts/deployBurnOnlyPredicates.s.sol:DeployBurnOnlyPredicatesScript
+l1_forge_script scripts/deployment-scripts/deployBurnOnlyPredicates.s.sol:DeployBurnOnlyPredicatesScript
 
 mkdir -p /opt/contracts
 cp contractAddresses.json /opt/contracts
 
 # Set the WithdrawManager exit period to 1 to allow near-immediate exits in the devnet.
 # Note: This matches the Sepolia configuration (HALF_EXIT_PERIOD=1, exitWindow=0).
-# This is done via cast send instead of a forge script to avoid gas estimation issues.
 echo "Updating the WithdrawManager exit period to 1..."
 withdraw_manager_proxy_address=$(jq -r '.root.WithdrawManagerProxy' "${CONTRACT_ADDRESSES_FILE}")
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" \
-  "${withdraw_manager_proxy_address}" "updateExitPeriod(uint256)" 1
+l1_queue "${withdraw_manager_proxy_address}" "updateExitPeriod(uint256)" 1
 
 if [[ -s "${CONTRACT_ADDRESSES_FILE}" ]]; then
   echo "Polygon PoS contracts deployed to L1:"
@@ -104,8 +95,7 @@ calldata=$(cast calldata "updateValidatorThreshold(uint)" "${validator_threshold
 
 governance_proxy_address=$(jq -r '.root.GovernanceProxy' "${CONTRACT_ADDRESSES_FILE}")
 stake_manager_proxy_address=$(jq -r '.root.StakeManagerProxy' "${CONTRACT_ADDRESSES_FILE}")
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" \
-  "${governance_proxy_address}" "update(address,bytes)" "${stake_manager_proxy_address}" "${calldata}"
+l1_queue "${governance_proxy_address}" "update(address,bytes)" "${stake_manager_proxy_address}" "${calldata}"
 
 # Lower StakeManager.dynasty + WITHDRAWAL_DELAY to 1 epoch so a validator
 # unstake becomes claimable one checkpoint after it is opened, not the
@@ -122,21 +112,19 @@ cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" \
 # WithdrawManager `exitPeriod=1` override above — same test-devnet contract.
 echo "Updating the StakeManager dynasty to 1 (near-immediate stake unbond)..."
 dynasty_calldata=$(cast calldata "updateDynastyValue(uint256)" 1)
-cast send --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" \
-  "${governance_proxy_address}" "update(address,bytes)" "${stake_manager_proxy_address}" "${dynasty_calldata}"
+l1_queue "${governance_proxy_address}" "update(address,bytes)" "${stake_manager_proxy_address}" "${dynasty_calldata}"
 
 # Create the validator config file.
 jq -n '[]' > "${VALIDATORS_CONFIG_FILE}"
 
 echo "Staking for each validator node..."
+matic_token_address=$(jq -r '.root.tokens.MaticToken' "${CONTRACT_ADDRESSES_FILE}")
+l1_queue "${matic_token_address}" "approve(address,uint256)" "${stake_manager_proxy_address}" "$(cast max-uint)"
 IFS=';' read -ra validator_accounts <<< "${VALIDATOR_ACCOUNTS}"
 for account in "${validator_accounts[@]}"; do
   IFS=',' read -r address eth_public_key <<< "${account}"
-  # Note: MaticStake requires the amount to be specified in wei, not in eth.
-  forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast --slow \
-    scripts/matic-cli-scripts/stake.s.sol:MaticStake \
-    --sig "run(address,bytes,uint256,uint256)" \
-    "${address}" "${eth_public_key}" "${VALIDATOR_STAKE_AMOUNT_ETH}000000000000000000" "${VALIDATOR_TOP_UP_FEE_AMOUNT_ETH}000000000000000000"
+  l1_queue "${stake_manager_proxy_address}" "stakeForPOL(address,uint256,uint256,bool,bytes)" \
+    "${address}" "${VALIDATOR_STAKE_AMOUNT_ETH}ether" "${VALIDATOR_TOP_UP_FEE_AMOUNT_ETH}ether" true "${eth_public_key}"
 
   # Update the validator config file.
   jq --arg address "${address}" --arg stake "${VALIDATOR_STAKE_AMOUNT_ETH}" --arg balance "${VALIDATOR_BALANCE}" \
@@ -144,6 +132,7 @@ for account in "${validator_accounts[@]}"; do
     "${VALIDATORS_CONFIG_FILE}" > "${VALIDATORS_CONFIG_FILE}.tmp"
   mv "${VALIDATORS_CONFIG_FILE}.tmp" "${VALIDATORS_CONFIG_FILE}"
 done
+l1_send_queued
 echo "exports = module.exports = $(< ${VALIDATORS_CONFIG_FILE})" > "${VALIDATORS_CONFIG_FILE}"
 
 if [[ -s "${VALIDATORS_CONFIG_FILE}" ]]; then

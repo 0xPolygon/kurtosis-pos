@@ -68,9 +68,9 @@ def run(plan, anvil_args, preregistered_validator_keys_mnemonic, admin_address):
                         "anvil",
                         "--chain-id {}".format(anvil_args.get("network_id")),
                         "--block-time {}".format(anvil_args.get("block_time")),
-                        # Also mine a block as soon as a transaction arrives, so a
-                        # `forge script --slow` broadcast does not wait a full
-                        # block time per transaction.
+                        # Also mine a block as soon as a transaction arrives, so
+                        # the contract deployers do not wait a full block time
+                        # for each batch of transactions.
                         "--mixed-mining",
                         "--slots-in-an-epoch {}".format(
                             anvil_args.get("slots_in_epoch")

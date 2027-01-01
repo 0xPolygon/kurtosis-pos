@@ -36,11 +36,8 @@ forge_script_until_canonical forge script -vvvv --rpc-url "${L2_RPC_URL}" --broa
   scripts/deployment-scripts/childContractDeployment.s.sol:ChildContractDeploymentScript
 
 echo "Mapping L2 contracts to the registry on L1..."
-# --slow sends each transaction once the previous one is confirmed. Without it,
-# a slow or failed send to geth makes Forge resend a transaction that already
-# landed, and it aborts on "nonce too low" with the rest of the batch mined.
-forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast --slow --legacy \
-  scripts/deployment-scripts/syncChildStateToRoot.s.sol:SyncChildStateToRootScript
+source /opt/data/l1/batch-send.sh
+l1_forge_script scripts/deployment-scripts/syncChildStateToRoot.s.sol:SyncChildStateToRootScript
 
 mkdir -p /opt/contracts
 mv contractAddresses.json /opt/contracts

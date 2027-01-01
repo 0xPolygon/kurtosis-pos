@@ -3,27 +3,6 @@ set -euxo pipefail
 
 source /opt/data/l2/forge-script-until-canonical.sh
 
-# cast send for the L1 calls that follow a receipt. geth's pool resets asynchronously after a new
-# block, so the next send can pick the nonce of the transaction just mined and be rejected. The
-# rejected transaction was never accepted, so resending is safe. Any other error fails at once.
-send_l1() {
-  local attempt out
-  for attempt in 1 2 3 4 5; do
-    if out=$(cast send "$@" 2>&1); then
-      echo "${out}"
-      return 0
-    fi
-    if [[ "${out}" != *"replacement transaction underpriced"* && "${out}" != *"nonce too low"* ]]; then
-      echo "${out}" >&2
-      return 1
-    fi
-    echo "L1 send rejected on the nonce (attempt ${attempt}/5), retrying: ${out}" >&2
-    sleep "${SEND_L1_RETRY_DELAY:-2}"
-  done
-  echo "${out}" >&2
-  return 1
-}
-
 # Deploy sPOL/LST contracts to L1 and L2 using the kurtosis PoS devnet addresses.
 # Runs inside the pos-contract-deployer image, which bundles the spol-contracts
 # source, soldeer deps, and a warm forge cache at /opt/spol-contracts
@@ -124,12 +103,8 @@ jq -n \
 # Deploy sPOL contracts on L1, then L2, in separate forge runs so that only the
 # L1 run simulates with Amsterdam gas pricing. Each run writes
 # script/deployment.json with the other chain's addresses zeroed, so keep both.
-# --slow sends each transaction once the previous one is confirmed. Without it,
-# a slow or failed send to geth makes Forge resend a transaction that already
-# landed, and it aborts on "nonce too low" with the rest of the batch mined.
-forge script --hardfork "${L1_HARDFORK}" script/deployPerChain.s.sol:DeployPerChain \
-  --sig 'runL1(string)' 'ethereum-polygon' \
-  --rpc-url "${L1_RPC_URL}" --broadcast --slow --legacy
+source /opt/data/l1/batch-send.sh
+l1_forge_script script/deployPerChain.s.sol:DeployPerChain --sig 'runL1(string)' 'ethereum-polygon'
 mv script/deployment.json script/deployment-l1.json
 SPOL_MESSENGER_PROXY=$(jq -re '.sPOL_L1.sPOLMessengerProxy' script/deployment-l1.json)
 forge_script_until_canonical forge script script/deployPerChain.s.sol:DeployPerChain \
@@ -172,8 +147,7 @@ spol_current_child=$(cast call --rpc-url "${L1_RPC_URL}" \
   "${ROOT_CHAIN_MANAGER}" "rootToChildToken(address)(address)" "${SPOL_L1}")
 if [[ "${spol_current_child}" == "0x0000000000000000000000000000000000000000" ]]; then
   echo "Mapping sPOL (${SPOL_L1} <-> ${SPOL_CHILD_L2}) as ERC20 on RootChainManager..."
-  send_l1 --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy \
-    "${ROOT_CHAIN_MANAGER}" "mapToken(address,address,bytes32)" \
+  l1_queue "${ROOT_CHAIN_MANAGER}" "mapToken(address,address,bytes32)" \
     "${SPOL_L1}" "${SPOL_CHILD_L2}" "${ERC20_TYPE}"
 elif [[ "${spol_current_child,,}" == "${SPOL_CHILD_L2,,}" ]]; then
   echo "sPOL already mapped on RootChainManager to ${spol_current_child} — skipping"
@@ -186,8 +160,7 @@ fi
 # The messenger calls StateSender.syncState directly (no FxRoot), so it must be
 # registered for sPOLChild or every L1 -> L2 message reverts "Invalid sender".
 echo "Registering sPOLMessenger on StateSender for sPOLChild..."
-send_l1 --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy \
-  "${STATE_SENDER_L1}" "register(address,address)" "${SPOL_MESSENGER_PROXY}" "${SPOL_CHILD_L2}"
+l1_queue "${STATE_SENDER_L1}" "register(address,address)" "${SPOL_MESSENGER_PROXY}" "${SPOL_CHILD_L2}"
 
 # Setup initial validators. Mirrors mainnet's canonical
 # spol-contracts/script/SetupInitialValidators.s.sol but ranges over kurtosis'
@@ -209,9 +182,8 @@ DEAD="0x000000000000000000000000000000000000dEaD"
 
 # 1. Add every kurtosis-registered validator (ids are 1..N, sequential).
 for ((i = 1; i <= VALIDATOR_COUNT; i++)); do
-  send_l1 "${CONTROLLER}" "addValidator(uint16)" "$i" \
-    --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
-  echo "Validator added: $i"
+  l1_queue "${CONTROLLER}" "addValidator(uint16)" "$i"
+  echo "Adding validator: $i"
 done
 
 # 2. Distribute deposit shares equally. Remainder from integer division goes to
@@ -224,24 +196,22 @@ for ((i = 2; i <= VALIDATOR_COUNT; i++)); do
   val_ids="${val_ids},${i}"
   shares="${shares},${base_share}"
 done
-send_l1 "${CONTROLLER}" "updateValidatorTargetShare(uint16[],uint8[])" \
-  "[${val_ids}]" "[${shares}]" \
-  --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
+l1_queue "${CONTROLLER}" "updateValidatorTargetShare(uint16[],uint8[])" \
+  "[${val_ids}]" "[${shares}]"
 echo "Deposit shares set across ${VALIDATOR_COUNT} validators (base=${base_share}%, validator-1=$((base_share + remainder))%)"
 
 # 3. Bootstrap deposit so the controller has non-zero state when the e2e tests
 # start. Mirrors mainnet's bootstrap (sPOL-contracts/script/SetupInitialValidators.s.sol).
 POL_TOKEN=$(cast call "${CONTROLLER}" "polToken()(address)" --rpc-url "${L1_RPC_URL}")
-send_l1 "${POL_TOKEN}" "approve(address,uint256)" "${CONTROLLER}" "${INITIAL_DEPOSIT_WEI}" \
-  --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
-send_l1 "${CONTROLLER}" "buySPOL(uint256)" "${INITIAL_DEPOSIT_WEI}" \
-  --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
+l1_queue "${POL_TOKEN}" "approve(address,uint256)" "${CONTROLLER}" "${INITIAL_DEPOSIT_WEI}"
+l1_queue "${CONTROLLER}" "buySPOL(uint256)" "${INITIAL_DEPOSIT_WEI}"
+l1_send_queued
 spol_minted=$(cast call "${SPOL_TOKEN}" "balanceOf(address)(uint256)" "${ADMIN_ADDRESS}" --rpc-url "${L1_RPC_URL}" | awk '{print $1}')
 echo "sPOL minted to deployer: ${spol_minted}"
 
 # 4. Lock the bootstrap sPOL at 0xdead — it is not meant to be redeemed.
-send_l1 "${SPOL_TOKEN}" "transfer(address,uint256)" "${DEAD}" "${spol_minted}" \
-  --rpc-url "${L1_RPC_URL}" --private-key "${PRIVATE_KEY}" --legacy > /dev/null
+l1_queue "${SPOL_TOKEN}" "transfer(address,uint256)" "${DEAD}" "${spol_minted}"
+l1_send_queued
 echo "sPOL locked at 0xdead: ${spol_minted}"
 
 # Verify state.

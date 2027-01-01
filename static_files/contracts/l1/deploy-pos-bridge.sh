@@ -21,11 +21,8 @@ cp /opt/data/addresses/contractAddresses.json /opt/pos-portal/contractAddresses.
 
 echo "Deploying pos-bridge L1 (root) contracts..."
 export DEPLOYER_PRIVATE_KEY="${PRIVATE_KEY}"
-# --slow sends each transaction once the previous one is confirmed. Without it,
-# a slow or failed send to geth makes Forge resend a transaction that already
-# landed, and it aborts on "nonce too low" with the rest of the batch mined.
-forge script -vvvv --hardfork "${L1_HARDFORK}" --rpc-url "${L1_RPC_URL}" --broadcast --slow --legacy \
-  scripts/deployment-scripts/deployPosBridgeRoot.s.sol:DeployPosBridgeRootScript
+source /opt/data/l1/batch-send.sh
+l1_forge_script scripts/deployment-scripts/deployPosBridgeRoot.s.sol:DeployPosBridgeRootScript
 
 cp contractAddresses.json "${CONTRACT_ADDRESSES_FILE}"
 if [[ -s "${CONTRACT_ADDRESSES_FILE}" ]]; then
