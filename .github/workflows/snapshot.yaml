@@ -164,7 +164,7 @@ jobs:
           # check outlast heimdall's producer rotation: the block is dropped and
           # the stateless nodes recover through a snap sync, about 5 minutes.
           # https://github.com/0xPolygon/bor/issues/2719
-          bor_timeout: 10m
+          timeout: 15m
 
       - uses: ./.github/actions/test/bridge
         with:
